@@ -16,9 +16,9 @@ export class SuggestionService {
   }
 
   getByPackageId(packageId: string): Observable<Suggestion[]> {
-    return this.getAll().pipe(
-      map((suggestions) => suggestions.filter((s) => s.packageId === packageId)),
-    );
+    return this.http
+      .get<RawSuggestion[]>(`${this.baseUrl}/package/${encodeURIComponent(packageId)}`)
+      .pipe(map((raws) => raws.map(toSuggestion)));
   }
 
   getById(suggestionId: number): Observable<Suggestion> {

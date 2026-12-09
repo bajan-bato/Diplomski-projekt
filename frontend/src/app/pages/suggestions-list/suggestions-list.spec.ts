@@ -37,9 +37,8 @@ describe('SuggestionsListComponent', () => {
       .expectOne(`${base}/package/pkg-a`)
       .flush({ packageid: 'pkg-a', title: 'Paket A', description: 'Opis', url: 'https://example.com' });
 
-    httpMock.expectOne(`${base}/suggestion`).flush([
+    httpMock.expectOne(`${base}/suggestion/package/pkg-a`).flush([
       { suggestionid: 1, text: 't1', title: 'Prvi prijedlog', datetime: '2024-01-01T10:00:00', packageid: 'pkg-a' },
-      { suggestionid: 2, text: 't2', title: 'Drugi prijedlog', datetime: '2024-02-01T10:00:00', packageid: 'pkg-b' },
     ]);
 
     fixture.detectChanges();

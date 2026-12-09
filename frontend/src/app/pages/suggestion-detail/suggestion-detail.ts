@@ -1,5 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, forkJoin, map, of } from 'rxjs';
@@ -22,6 +29,7 @@ type NavDirection = 'prev' | 'next';
   imports: [RouterLink, StatusLabelComponent],
   templateUrl: './suggestion-detail.html',
   styleUrl: './suggestion-detail.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SuggestionDetailComponent {
   private readonly route = inject(ActivatedRoute);
@@ -35,21 +43,38 @@ export class SuggestionDetailComponent {
   protected readonly suggestion = signal<Suggestion | null>(null);
   protected readonly pkg = signal<Package | null>(null);
   protected readonly issues = signal<Issue[]>([]);
-  protected readonly currentAnalysis = signal<Analysis | null>(null);
   protected readonly noAnalyses = signal(false);
-  protected readonly reviewsByIssueId = signal<Map<number, ReviewStatus>>(new Map());
+
+  private readonly relevantAnalyses = signal<Analysis[]>([]);
+  private readonly reviewsByAnalysisId = signal<Map<number, Map<number, ReviewStatus>>>(new Map());
+  private readonly currentIndex = signal<number>(-1);
+
+  protected readonly currentAnalysis = computed<Analysis | null>(() => {
+    const index = this.currentIndex();
+    const analyses = this.relevantAnalyses();
+    return index >= 0 && index < analyses.length ? analyses[index] : null;
+  });
+  protected readonly currentAnalysisOrder = computed(() => {
+    const index = this.currentIndex();
+    return index >= 0 ? index + 1 : null;
+  });
+  protected readonly hasPrev = computed(() => this.currentIndex() > 0);
+  protected readonly hasNext = computed(
+    () => this.currentIndex() >= 0 && this.currentIndex() < this.relevantAnalyses().length - 1,
+  );
+  protected readonly reviewsByIssueId = computed(() => {
+    const analysis = this.currentAnalysis();
+    if (analysis === null) {
+      return new Map<number, ReviewStatus>();
+    }
+    return this.reviewsByAnalysisId().get(analysis.analysisId) ?? new Map();
+  });
 
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  protected readonly loadingAnalysisNav = signal(false);
-  protected readonly analysisNavError = signal<string | null>(null);
-
-  /** Guards against an in-flight suggestion load resolving after the route changed. */
   private suggestionLoadToken = 0;
-  /** Guards against an in-flight analysis navigation resolving after it was superseded. */
-  private analysisNavToken = 0;
 
   constructor() {
     this.route.paramMap
@@ -66,9 +91,10 @@ export class SuggestionDetailComponent {
     this.loading.set(true);
     this.notFound.set(false);
     this.error.set(null);
-    this.currentAnalysis.set(null);
+    this.currentIndex.set(-1);
     this.noAnalyses.set(false);
-    this.reviewsByIssueId.set(new Map());
+    this.relevantAnalyses.set([]);
+    this.reviewsByAnalysisId.set(new Map());
 
     this.suggestionService
       .getById(suggestionId)
@@ -97,12 +123,10 @@ export class SuggestionDetailComponent {
 
   private loadRelatedData(suggestion: Suggestion, token: number): void {
     forkJoin({
-      pkg: this.packageService.getById(suggestion.packageId).pipe(
-        catchError(() => of(null)),
-      ),
-      issues: this.issueService.getBySuggestionId(suggestion.suggestionId).pipe(
-        catchError(() => of([] as Issue[])),
-      ),
+      pkg: this.packageService.getById(suggestion.packageId).pipe(catchError(() => of(null))),
+      issues: this.issueService
+        .getBySuggestionId(suggestion.suggestionId)
+        .pipe(catchError(() => of([] as Issue[]))),
       analyses: this.analysisService.getAll().pipe(catchError(() => of([] as Analysis[]))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -119,81 +143,62 @@ export class SuggestionDetailComponent {
           return;
         }
 
-        // No established convention for the "current" analysis exists yet;
-        // per spec, fall back to the most recent one by datetime.
-        const mostRecent = analyses.reduce((latest, candidate) =>
-          new Date(candidate.datetime).getTime() > new Date(latest.datetime).getTime()
-            ? candidate
-            : latest,
+        this.loadRelevantAnalyses(
+          analyses,
+          issues.map((i) => i.issueId),
+          token,
         );
-        this.currentAnalysis.set(mostRecent);
-        this.loadReviews(suggestion.suggestionId, mostRecent.analysisId, token, this.analysisNavToken);
+      });
+  }
+
+  private loadRelevantAnalyses(analyses: Analysis[], issueIds: number[], token: number): void {
+    const checks = analyses.map((analysis) =>
+      this.reviewService.getForIssuesAndAnalysis(issueIds, analysis.analysisId).pipe(
+        catchError(() => of([])),
+        map((reviews) => ({ analysis, reviews })),
+      ),
+    );
+
+    forkJoin(checks)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((results) => {
+        if (token !== this.suggestionLoadToken) {
+          return;
+        }
+
+        const relevant = results
+          .filter(({ reviews }) => reviews.length > 0)
+          .sort(
+            (a, b) =>
+              new Date(a.analysis.datetime).getTime() - new Date(b.analysis.datetime).getTime(),
+          );
+
+        this.relevantAnalyses.set(relevant.map((r) => r.analysis));
+        this.reviewsByAnalysisId.set(
+          new Map(
+            relevant.map((r) => [
+              r.analysis.analysisId,
+              new Map(r.reviews.map((review) => [review.issueId, review.status])),
+            ]),
+          ),
+        );
+
+        if (relevant.length === 0) {
+          this.noAnalyses.set(true);
+          this.currentIndex.set(-1);
+        } else {
+          this.currentIndex.set(relevant.length - 1);
+        }
         this.loading.set(false);
       });
   }
 
-  private loadReviews(
-    suggestionId: number,
-    analysisId: number,
-    suggestionToken: number,
-    navToken: number,
-  ): void {
-    this.reviewService
-      .getForSuggestionAndAnalysis(suggestionId, analysisId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (reviews) => {
-          if (suggestionToken !== this.suggestionLoadToken || navToken !== this.analysisNavToken) {
-            return;
-          }
-          this.reviewsByIssueId.set(new Map(reviews.map((r) => [r.issueId, r.status])));
-          this.loadingAnalysisNav.set(false);
-        },
-        error: () => {
-          if (suggestionToken !== this.suggestionLoadToken || navToken !== this.analysisNavToken) {
-            return;
-          }
-          this.analysisNavError.set('Statusi pregleda se nisu mogli učitati.');
-          this.loadingAnalysisNav.set(false);
-        },
-      });
-  }
-
   protected navigate(direction: NavDirection): void {
-    const current = this.currentAnalysis();
-    const suggestion = this.suggestion();
-    if (!current || !suggestion) {
-      return;
+    if (direction === 'prev' && this.hasPrev()) {
+      this.currentIndex.update((index) => index - 1);
+    } else if (direction === 'next' && this.hasNext()) {
+      this.currentIndex.update((index) => index + 1);
     }
-    const targetId = direction === 'prev' ? current.idPrev : current.idNext;
-    if (targetId === null) {
-      return;
-    }
-
-    const navToken = ++this.analysisNavToken;
-    const suggestionToken = this.suggestionLoadToken;
-    this.loadingAnalysisNav.set(true);
-    this.analysisNavError.set(null);
-
-    this.analysisService
-      .getById(targetId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (analysis) => {
-          if (navToken !== this.analysisNavToken || suggestionToken !== this.suggestionLoadToken) {
-            return;
-          }
-          this.currentAnalysis.set(analysis);
-          this.loadReviews(suggestion.suggestionId, analysis.analysisId, suggestionToken, navToken);
-        },
-        error: () => {
-          if (navToken !== this.analysisNavToken || suggestionToken !== this.suggestionLoadToken) {
-            return;
-          }
-          this.analysisNavError.set('Sljedeća analiza se nije mogla učitati.');
-          this.loadingAnalysisNav.set(false);
-        },
-      });
   }
 
   protected reviewStatusFor(issueId: number): ReviewStatus | null {

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Package } from '../../models/package.model';
@@ -9,6 +9,7 @@ import { PackageService } from '../../services/package.service';
   imports: [RouterLink],
   templateUrl: './packages-list.html',
   styleUrl: './packages-list.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PackagesListComponent {
   private readonly packageService = inject(PackageService);

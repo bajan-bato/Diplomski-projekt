@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -20,6 +20,7 @@ interface LoadResult {
   imports: [RouterLink, DatePipe],
   templateUrl: './suggestions-list.html',
   styleUrl: './suggestions-list.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SuggestionsListComponent {
   private readonly route = inject(ActivatedRoute);

@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import {
   REVIEW_STATUS_LABELS,
   REVIEW_STATUS_UNAVAILABLE_LABEL,
@@ -7,15 +7,11 @@ import {
 
 type StatusVariant = 'fixed' | 'unfixed' | 'unknown' | 'unavailable';
 
-/**
- * Displays a review status as both an icon and a text label (Croatian
- * wording per spec), so status is never communicated by colour alone.
- * Pass `null` when no REVIEW record exists for the selected analysis.
- */
 @Component({
   selector: 'app-status-label',
   templateUrl: './status-label.html',
   styleUrl: './status-label.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StatusLabelComponent {
   readonly status = input<ReviewStatus | null>(null);
