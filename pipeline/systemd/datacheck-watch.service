@@ -1,0 +1,17 @@
+# Dnevna provjera promjena datoteka i ponovna analiza (pipeline/watcher.py).
+# Instalacija (kao root, putanje prilagoditi):
+#   cp pipeline/systemd/datacheck-watch.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now datacheck-watch.timer
+# Log:  journalctl -u datacheck-watch -n 200
+[Unit]
+Description=DataCheck - dnevna provjera promjena datoteka i ponovna analiza
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/Diplomski-projekt
+# .env u korijenu repoa sadrzi DATABASE_URL i ANTHROPIC_API_KEY (chmod 600, nije u gitu)
+ExecStart=/root/Diplomski-projekt/.venv/bin/python -m pipeline.run watch --max-cost 1.0
+Nice=10
+TimeoutStartSec=4h

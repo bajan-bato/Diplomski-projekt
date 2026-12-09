@@ -59,14 +59,26 @@ def norm(s: str) -> str:
 # ---------- preuzimanje ----------
 
 def download(resource: dict) -> tuple[bytes, dict]:
-    config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    """Preuzimanje s cacheom od CACHE_TTL (agent cita isti resurs vise puta)."""
     rid = resource["resource_id"]
     data_path, meta_path = config.CACHE_DIR / rid, config.CACHE_DIR / f"{rid}.json"
     if data_path.exists() and meta_path.exists():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         if datetime.now() - datetime.fromisoformat(meta["fetched_at"]) < CACHE_TTL and meta.get("url") == resource["url"]:
             return data_path.read_bytes(), meta
+    data, meta = fetch(resource)
+    save_to_cache(rid, data, meta)
+    return data, meta
 
+
+def save_to_cache(rid: str, data: bytes, meta: dict) -> None:
+    config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    (config.CACHE_DIR / rid).write_bytes(data)
+    (config.CACHE_DIR / f"{rid}.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+def fetch(resource: dict) -> tuple[bytes, dict]:
+    """Svjeze preuzimanje bez cachea (najvise MAX_DOWNLOAD bajtova), uz vlastiti sha256 sadrzaja."""
     url = resource["url"]
     if not url:
         raise ResourceError("resurs nema URL")
@@ -92,8 +104,6 @@ def download(resource: dict) -> tuple[bytes, dict]:
         "content_type": resp.headers.get("Content-Type", ""), "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(), "fetched_at": datetime.now().isoformat(timespec="seconds"),
     }
-    data_path.write_bytes(data)
-    meta_path.write_text(json.dumps(meta), encoding="utf-8")
     return data, meta
 
 

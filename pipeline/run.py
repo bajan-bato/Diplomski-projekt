@@ -8,6 +8,8 @@ Primjeri (iz korijena repoa):
   python -m pipeline.run extract --all --limit 50      # jos neobradeni suggestioni
   python -m pipeline.run extract --all --batch         # puni sken preko Batch API-ja (50% jeftinije)
   python -m pipeline.run reset-extract --yes           # obrisi sve natuknice i kreni ispocetka
+  python -m pipeline.run watch --dry-run               # koje su se datoteke promijenile (nista ne upisuje)
+  python -m pipeline.run watch --max-cost 0.5          # dnevna provjera + ponovna analiza promijenjenog
 """
 import argparse
 import sys
@@ -103,6 +105,18 @@ def cmd_analyze(args):
         print(f"Izvjestaj: {path.relative_to(config.ROOT)}")
 
 
+def cmd_watch(args):
+    from . import watcher
+    result = watcher.watch(package_ids=args.packages, limit=args.limit, analyze=not args.no_analyze,
+                           dry_run=args.dry_run, max_cost=args.max_cost, escalate=not args.no_escalation,
+                           ignore_cooldown=args.ignore_cooldown)
+    if result["records"]:
+        path = report.write_analyze_report(result["records"])
+        print(f"Izvjestaj: {path.relative_to(config.ROOT)}")
+    elif result["to_analyze"] and (args.no_analyze or args.dry_run):
+        print("Analiza nije pokrenuta (--no-analyze / --dry-run).")
+
+
 def cmd_reset(args):
     if not args.yes:
         print("Ovo brise SVE natuknice (ISSUE, ISSUE_CHECK) i stanje extractora (PIPELINE_STATE).")
@@ -153,6 +167,17 @@ def main(argv=None):
     pra.add_argument("--yes", action="store_true")
     pra.set_defaults(func=lambda a: __import__("pipeline.analyzer", fromlist=["x"]).reset_all() if a.yes
                      else print("Ovo brise sve ANALYSIS i REVIEW zapise. Pokreni s --yes ako si siguran."))
+
+    pw = sub.add_parser("watch", help="provjeri promjene datoteka (sha256) i ponovno analiziraj pogodene natuknice")
+    pw.add_argument("--packages", nargs="+", help="samo ovi paketi (zadano: svi s otvorenim natuknicama)")
+    pw.add_argument("--limit", type=int, help="najvise N paketa")
+    pw.add_argument("--max-cost", type=float, default=1.0, help="limit troska analize po pokretanju ($, zadano 1.0)")
+    pw.add_argument("--no-analyze", action="store_true", help="samo azuriraj stanje, bez poziva LLM-a")
+    pw.add_argument("--no-escalation", action="store_true")
+    pw.add_argument("--dry-run", action="store_true", help="nista ne upisuj u bazu i ne zovi LLM")
+    pw.add_argument("--ignore-cooldown", action="store_true",
+                    help="provjeri i pakete analizirane u zadnjih WATCH_COOLDOWN_DAYS dana")
+    pw.set_defaults(func=cmd_watch)
 
     pr = sub.add_parser("reset-extract", help="obrisi sve natuknice i stanje extractora")
     pr.add_argument("--yes", action="store_true")

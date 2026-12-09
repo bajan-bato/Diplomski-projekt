@@ -7,7 +7,7 @@ Za svaku natuknicu zabiljezi presudu alatom record_verdict:
 
 Konzervativna eskalacija: status 2 s razlogom ambiguous_evidence / tool_error / budget_exhausted,
 na SPECIFICNOJ natuknici, uz barem jedan uspjesno ucitan resurs -> jos jednom Sonnet 5.5 (konacno).
-Rezultat: jedan ANALYSIS po paketu + REVIEW po natuknici (status, explanation, evidence).
+Rezultat: jedan ANALYSIS po paketu + REVIEW po natuknici (status, explanation s dokazom).
 ANALYSIS.idPrev/idNext povezuju analize ISTOG paketa kroz vrijeme (prva analiza paketa nema idPrev).
 """
 import json
@@ -141,6 +141,13 @@ def build_user_message(pkg: dict, issues: list[dict]) -> str:
 _LEAK = re.compile(r"</?(explanation|evidence)>|<parameter name=\"?(evidence|explanation)\"?>")
 
 
+def review_explanation(v: dict) -> str:
+    """REVIEW.explanation = [razlog] obrazlozenje (model) | Dokaz: ..."""
+    text = f"[{v['reason']}] {v['explanation']} (model: {v['model']}{', eskalirano' if v.get('escalated') else ''})"
+    evidence = (v.get("evidence") or "").strip()
+    return f"{text} | Dokaz: {evidence}" if evidence else text
+
+
 def clean_fields(explanation: str, evidence: str) -> tuple[str, str]:
     """Model ponekad u jedno polje upise i drugo (s ostacima XML oznaka) - razdvoji i ocisti."""
     m = re.search(r"</explanation>\s*<parameter name=\"?evidence\"?>(.*)", explanation, re.S)
@@ -271,10 +278,9 @@ def save_analysis(pkg: dict, verdicts: dict) -> int:
         if prev:
             db.execute(conn, "UPDATE ANALYSIS SET idNext = :a WHERE analysisId = :p", a=aid, p=prev)
         for iid, v in verdicts.items():
-            expl = f"[{v['reason']}] {v['explanation']} (model: {v['model']}{', eskalirano' if v.get('escalated') else ''})"
-            db.execute(conn, """INSERT INTO REVIEW(status, issueId, analysisId, explanation, evidence)
-                                VALUES (:s, :i, :a, :e, :ev)""",
-                       s=v["status"], i=iid, a=aid, e=expl, ev=v["evidence"] or None)
+            db.execute(conn, """INSERT INTO REVIEW(status, issueId, analysisId, explanation)
+                                VALUES (:s, :i, :a, :e)""",
+                       s=v["status"], i=iid, a=aid, e=review_explanation(v))
     return aid
 
 
@@ -300,17 +306,19 @@ def pending_packages() -> list[str]:
            GROUP BY s.packageId ORDER BY s.packageId""")]
 
 
-def analyze(package_ids: list[str], escalate: bool = True, max_cost: float | None = None, log=print) -> list[dict]:
+def analyze(package_ids: list[str], escalate: bool = True, max_cost: float | None = None, log=print,
+            only_issues: set[int] | None = None) -> list[dict]:
+    """only_issues: ako je zadano, analiziraju se samo te natuknice (npr. one cije su se datoteke promijenile)."""
     records = []
     try:
-        _analyze_loop(package_ids, escalate, max_cost, log, records)
+        _analyze_loop(package_ids, escalate, max_cost, log, records, only_issues)
     except KeyboardInterrupt:
         log("Prekinuto (Ctrl+C). Analizirani paketi su spremljeni; ponovno pokretanje s --all nastavlja dalje.")
     log(f"Ukupni trosak analize: ${sum(r['cost'] for r in records):.4f}")
     return records
 
 
-def _analyze_loop(package_ids, escalate, max_cost, log, records) -> None:
+def _analyze_loop(package_ids, escalate, max_cost, log, records, only_issues=None) -> None:
     client = anthropic.Anthropic()
     escalations_left = config.ESCALATION_MAX_PER_RUN if escalate else 0
     for n, pid in enumerate(package_ids, 1):
@@ -320,6 +328,8 @@ def _analyze_loop(package_ids, escalate, max_cost, log, records) -> None:
                 f"Ponovno pokretanje nastavlja s neanaliziranim paketima.")
             break
         pkg = load_package(pid)
+        if only_issues is not None:
+            pkg["issues"] = [it for it in pkg["issues"] if it["issue_id"] in only_issues]
         if not pkg["issues"]:
             log(f"[{n}/{len(package_ids)}] {pkg['title']}: nema natuknica, preskacem")
             continue

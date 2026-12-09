@@ -63,7 +63,6 @@ def get_packages_and_resources(ids):
                 'url'           :   r['url'] or '',
                 'packageId'     :   r['package_id'],
                 'name'          :   resource_name(r),
-                'hash'          :   r.get('hash') or None,
             })
     return packages, resources
 
@@ -100,11 +99,11 @@ if __name__ == '__main__':
                     (s['suggestionId'], s['text'], s['title'], s['datetime'], s['packageId']))
 
     for r in resources:
-        # name i hash se osvjezavaju i za postojece resurse
-        cur.execute("INSERT INTO RESOURCE(resourceId, format, url, packageId, name, hash) "
-                    "VALUES (?, ?, ?, ?, ?, ?) "
-                    "ON CONFLICT(resourceId) DO UPDATE SET name = excluded.name, hash = excluded.hash;",
-                    (r['resourceId'], r['format'], r['url'], r['packageId'], r['name'], r['hash']))
+        # name se osvjezava i za postojece resurse
+        cur.execute("INSERT INTO RESOURCE(resourceId, format, url, packageId, name) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(resourceId) DO UPDATE SET name = excluded.name;",
+                    (r['resourceId'], r['format'], r['url'], r['packageId'], r['name']))
 
     con.commit()
     con.close()

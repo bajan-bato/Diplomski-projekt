@@ -34,7 +34,6 @@ CREATE TABLE RESOURCE
   url VARCHAR(1000) NOT NULL,
   packageId VARCHAR(100) NOT NULL,
   name VARCHAR(500),            -- naziv resursa s CKAN-a (ili description ako naziva nema)
-  hash VARCHAR(128),            -- CKAN hash datoteke; promjena hasha = podaci su se promijenili
   PRIMARY KEY (resourceId),
   FOREIGN KEY (packageId) REFERENCES PACKAGE(packageId)
 );
@@ -57,8 +56,7 @@ CREATE TABLE REVIEW
   status INT NOT NULL CHECK (status in (0, 1, 2)),  -- 0 = problem i dalje postoji, 1 = rijeseno, 2 = ne moze se utvrditi
   issueId INT NOT NULL,
   analysisId INT NOT NULL,
-  explanation TEXT,             -- kratko obrazlozenje odluke (i razlog za status 2)
-  evidence TEXT,                -- dokaz iz podataka (npr. "redak 1 = 'Col1 Col2 Col3'")
+  explanation TEXT,             -- [razlog] obrazlozenje (model) | Dokaz: konkretan dokaz iz podataka
   PRIMARY KEY (issueId, analysisId),
   FOREIGN KEY (issueId) REFERENCES ISSUE(issueId),
   FOREIGN KEY (analysisId) REFERENCES ANALYSIS(analysisId)
@@ -89,4 +87,19 @@ CREATE TABLE ISSUE_CHECK
   targetResources TEXT,               -- JSON lista resourceId-jeva (prazno = svi tablicni resursi)
   PRIMARY KEY (issueId),
   FOREIGN KEY (issueId) REFERENCES ISSUE(issueId)
+);
+
+-- Stanje datoteka za dnevnu provjeru promjena (pipeline/watcher.py).
+-- CKAN last_modified se mijenja i kad se ista datoteka ponovno uploada, a CKAN hash je
+-- uglavnom prazan, pa se promjena prepoznaje po vlastitom sha256 sadrzaja.
+CREATE TABLE RESOURCE_STATE
+(
+  resourceId VARCHAR(100) NOT NULL,
+  fingerprint TEXT,                   -- CKAN last_modified/size/hash/url + HTTP ETag/Last-Modified/Content-Length
+  contentHash VARCHAR(64),            -- sha256 sadrzaja datoteke (NULL ako preuzimanje nije uspjelo)
+  checkedAt TIMESTAMP NOT NULL,       -- zadnja provjera
+  changedAt TIMESTAMP,                -- zadnja stvarna promjena sadrzaja
+  error TEXT,                         -- zadnja greska pri preuzimanju
+  PRIMARY KEY (resourceId),
+  FOREIGN KEY (resourceId) REFERENCES RESOURCE(resourceId)
 );
