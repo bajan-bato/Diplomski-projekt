@@ -133,6 +133,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Issueid).HasColumnName("issueid");
             entity.Property(e => e.Analysisid).HasColumnName("analysisid");
             entity.Property(e => e.Status).HasColumnName("status");
+            entity.Property(e => e.Explanation).HasColumnName("explanation");
 
             entity.HasOne(d => d.Analysis).WithMany(p => p.Reviews)
                 .HasForeignKey(d => d.Analysisid)

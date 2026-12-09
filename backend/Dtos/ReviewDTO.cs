@@ -7,5 +7,7 @@ namespace backend.Dtos
         public int status { get; set; }
         public int issueId { get; set; }
         public int analysisId { get; set; }
+
+        public string explanation { get; set; } = null!;
     }
 }
