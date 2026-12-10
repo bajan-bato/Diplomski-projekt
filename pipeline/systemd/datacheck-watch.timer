@@ -1,0 +1,10 @@
+[Unit]
+Description=DataCheck - pokreni provjeru promjena jednom dnevno
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
