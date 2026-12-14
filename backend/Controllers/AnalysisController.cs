@@ -1,4 +1,5 @@
 ﻿using backend.Data;
+using backend.Dtos;
 using backend.Mappers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +36,33 @@ namespace backend.Controllers
             }
             
             return Ok(analysis);
+        }
+
+        [HttpGet("by-suggestion")]
+        public async Task<ActionResult<AnalysisWithReviewsDTO>> GetAnalysisBySuggestionIdAndAnalysisId([FromQuery] int suggestionId, [FromQuery] int? analysisId)
+        {
+            var query = ctx.Analyses.Where(a => a.Reviews.Any(r => r.Issue.Suggestionid == suggestionId));
+
+            var analysis = analysisId.HasValue ? await query.Where(a => a.Analysisid == analysisId).FirstOrDefaultAsync() 
+                : await query.OrderByDescending(a => a.Datetime).FirstOrDefaultAsync();
+
+            if (analysis == null)
+            {
+                return NotFound();
+            }
+
+            var analysisNumber = await query.CountAsync(a => a.Datetime <= analysis.Datetime);
+
+            var reviews = await ctx.Reviews.Where(r => r.Analysisid == analysis.Analysisid && r.Issue.Suggestionid == suggestionId)
+                .Select(r => r.ToReviewDTO())
+                .ToListAsync();
+
+            return new AnalysisWithReviewsDTO
+            {
+                analysis = analysis.ToAnalysisDTO(),
+                analysisNumber = analysisNumber,
+                reviews = reviews
+            };
         }
     }
 }

@@ -1,7 +1,11 @@
 ﻿using backend.Data;
+using backend.Dtos;
 using backend.Mappers;
+using FuzzySharp;
+using FuzzySharp.PreProcess;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 namespace backend.Controllers
 {
@@ -11,17 +15,38 @@ namespace backend.Controllers
     {
         private readonly AppDbContext ctx;
 
+        private int numberOfPackagesPerPage = 10;
+
+        public record PagedResult<T>(List<T> Packages, int TotalPages);
+
         public PackageController(AppDbContext ctx)
         {
             this.ctx = ctx;
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAllPackages()
+        public async Task<ActionResult<PagedResult<PackageDTO>>> GetPackagesByPage([FromQuery] int pageNumber = 1)
         {
-            var packages = await ctx.Packages.Select(p => p.ToPackageDTO()).ToListAsync();
 
-            return Ok(packages);
+            if (pageNumber <= 0)
+            {
+                return BadRequest("Invalid page number.");
+            }
+
+            var totalPackages = await ctx.Packages.CountAsync();
+            var totalPages = Math.Max(1, (int)Math.Ceiling((double)totalPackages / numberOfPackagesPerPage));
+
+            if (pageNumber > totalPages)
+            {
+                return BadRequest("Page number out of bounds.");
+            }
+
+            var packages = await ctx.Packages.Skip((pageNumber - 1) * numberOfPackagesPerPage)
+                                             .Take(numberOfPackagesPerPage)
+                                             .Select(p => p.ToPackageDTO())
+                                             .ToListAsync();
+
+            return Ok(new PagedResult<PackageDTO>(packages, totalPages));
         }
 
         [HttpGet("{id}")]
@@ -35,6 +60,38 @@ namespace backend.Controllers
             }
 
             return Ok(package);
+        }
+
+        [HttpGet("search")]
+        public async Task<ActionResult<PagedResult<PackageDTO>>> SearchPackages([FromQuery] string searchTerm, [FromQuery] int pageNumber = 1)
+        {
+            if (pageNumber <= 0 || string.IsNullOrWhiteSpace(searchTerm))
+            {
+                return BadRequest("Invalid page number or search term.");
+            }
+
+            var query = await ctx.Packages.AsNoTracking().ToListAsync();
+
+            var relevantPackages = query.Select(p => new { Package = p, Score = Fuzz.PartialRatio(p.Title, searchTerm, PreprocessMode.Full) })
+                                        .Where(x => x.Score >= 70)
+                                        .OrderByDescending(x => x.Score)
+                                        .Select(x => x.Package)
+                                        .ToList();
+
+            var totalPackages = relevantPackages.Count();
+            var totalPages = Math.Max(1, (int)Math.Ceiling((double)totalPackages / numberOfPackagesPerPage));
+
+            if (pageNumber > totalPages)
+            {
+                return BadRequest("Page number out of bounds.");
+            }
+
+            var packages = relevantPackages.Skip((pageNumber - 1) * numberOfPackagesPerPage)
+                                           .Take(numberOfPackagesPerPage)
+                                           .Select(p => p.ToPackageDTO())
+                                           .ToList();
+
+            return Ok(new PagedResult<PackageDTO>(packages, totalPages));
         }
     }
 }

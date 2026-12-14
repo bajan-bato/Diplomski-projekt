@@ -11,7 +11,8 @@ namespace backend.Mappers
             {
                 status = review.Status,
                 issueId = review.Issueid,
-                analysisId = review.Analysisid
+                analysisId = review.Analysisid,
+                explanation = review.Explanation
             };
         }
     }

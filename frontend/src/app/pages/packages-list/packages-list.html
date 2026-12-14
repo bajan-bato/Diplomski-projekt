@@ -14,7 +14,7 @@
     <p class="state-message">Nema dostupnih paketa.</p>
   } @else {
     <ul class="card-list">
-      @for (pkg of packages(); track pkg.packageId) {
+      @for (pkg of pagedPackages(); track pkg.packageId) {
         <li>
           <a class="card" [routerLink]="['/packages', pkg.packageId, 'suggestions']">
             <p class="card__meta">{{ pkg.packageId }}</p>
@@ -24,5 +24,29 @@
         </li>
       }
     </ul>
+
+    @if (totalPages() > 1) {
+      <nav class="pagination" aria-label="Straničenje paketa">
+        <button
+          type="button"
+          class="btn btn--icon"
+          [disabled]="!hasPrevPage()"
+          (click)="goToPrevPage()"
+          aria-label="Prethodna stranica"
+        >
+          &larr;
+        </button>
+        <span class="pagination__label">Stranica {{ currentPage() }} od {{ totalPages() }}</span>
+        <button
+          type="button"
+          class="btn btn--icon"
+          [disabled]="!hasNextPage()"
+          (click)="goToNextPage()"
+          aria-label="Sljedeća stranica"
+        >
+          &rarr;
+        </button>
+      </nav>
+    }
   }
 </section>
