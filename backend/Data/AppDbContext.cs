@@ -167,6 +167,9 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Title)
                 .HasMaxLength(100)
                 .HasColumnName("title");
+            entity.Property(e => e.Url)
+                .HasMaxLength(1000)
+                .HasColumnName("url");
 
             entity.HasOne(d => d.Package).WithMany(p => p.Suggestions)
                 .HasForeignKey(d => d.Packageid)

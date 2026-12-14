@@ -9,5 +9,6 @@ namespace backend.Dtos
         public string title { get; set; } = null!;
         public DateTime datetime { get; set; }
         public string packageId { get; set; } = null!;
+        public string url { get; set; } = null!;
     }
 }

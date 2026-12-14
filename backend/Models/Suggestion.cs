@@ -11,6 +11,8 @@ public partial class Suggestion
 
     public string Title { get; set; } = null!;
 
+    public string Url { get; set; } = null!;
+
     public DateTime Datetime { get; set; }
 
     public string Packageid { get; set; } = null!;

@@ -13,7 +13,8 @@ namespace backend.Mappers
                 text = suggestion.Text,
                 title = suggestion.Title,
                 datetime = suggestion.Datetime,
-                packageId = suggestion.Packageid
+                packageId = suggestion.Packageid,
+                url = suggestion.Url
             };
         }
     }
