@@ -64,5 +64,35 @@ namespace backend.Controllers
                 reviews = reviews
             };
         }
+
+        [HttpGet("by-date")]
+        public async Task<ActionResult<AnalysisWithReviewsDTO>> GetAnalysisByDate([FromQuery] int suggestionId, [FromQuery] DateTime date)
+        {
+            var earlierThanDate = date.Date.AddDays(1);
+
+            var query = ctx.Analyses.Where(a => a.Reviews.Any(r => r.Issue.Suggestionid == suggestionId));
+
+            var analysis = await query.Where(a => a.Datetime < earlierThanDate)
+                                      .OrderByDescending(a => a.Datetime)
+                                      .FirstOrDefaultAsync();
+
+            if (analysis == null)
+            {
+                return NotFound();
+            }
+
+            var analysisNumber = await query.CountAsync(a => a.Datetime <= analysis.Datetime);
+
+            var reviews = await ctx.Reviews.Where(r => r.Issue.Suggestionid == suggestionId && r.Analysisid == analysis.Analysisid)
+                                           .Select(r => r.ToReviewDTO())
+                                           .ToListAsync();
+
+            return new AnalysisWithReviewsDTO
+            {
+                analysis = analysis.ToAnalysisDTO(),
+                analysisNumber = analysisNumber,
+                reviews = reviews
+            };
+        }
     }
 }
