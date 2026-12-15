@@ -20,7 +20,11 @@ namespace backend.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAllSuggestions()
         {
-            var suggestions = await ctx.Suggestions.Select(s => s.ToSuggestionDTO()).ToListAsync();
+            var suggestions = await ctx.Suggestions
+                .Include(s => s.Issues)
+                    .ThenInclude(i => i.Reviews)
+                .Select(s => s.ToSuggestionDTO())
+                .ToListAsync();
 
             return Ok(suggestions);
         }
@@ -28,7 +32,12 @@ namespace backend.Controllers
         [HttpGet("{id}")]
         public async Task<IActionResult> GetSuggestionById(int id)
         {
-            var suggestion = await ctx.Suggestions.Where(s => s.Suggestionid == id).Select(s => s.ToSuggestionDTO()).FirstOrDefaultAsync();
+            var suggestion = await ctx.Suggestions
+                .Include(s => s.Issues)
+                    .ThenInclude(i => i.Reviews)
+                .Where(s => s.Suggestionid == id)
+                .Select(s => s.ToSuggestionDTO())
+                .FirstOrDefaultAsync();
 
             if (suggestion == null)
             {
@@ -42,6 +51,8 @@ namespace backend.Controllers
         public async Task<IActionResult> GetSuggestionsByPackageId(string packageId)
         {
             var suggestions = await ctx.Suggestions
+                .Include(s => s.Issues)
+                    .ThenInclude(i => i.Reviews)
                 .Where(s => s.Packageid == packageId)
                 .Select(s => s.ToSuggestionDTO())
                 .ToListAsync();

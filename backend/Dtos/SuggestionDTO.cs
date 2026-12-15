@@ -10,5 +10,8 @@ namespace backend.Dtos
         public DateTime datetime { get; set; }
         public string packageId { get; set; } = null!;
         public string url { get; set; } = null!;
+        public int doneCount { get; set; }
+        public int notDoneCount { get; set; }
+        public int undeterminedCount { get; set; }
     }
 }

@@ -14,7 +14,10 @@ namespace backend.Mappers
                 title = suggestion.Title,
                 datetime = suggestion.Datetime,
                 packageId = suggestion.Packageid,
-                url = suggestion.Url
+                url = suggestion.Url,
+                doneCount = suggestion.Issues.Count(i => i.Reviews.Select(r => (int?)r.Status).FirstOrDefault() == 1),
+                notDoneCount = suggestion.Issues.Count(i => i.Reviews.Select(r => (int?)r.Status).FirstOrDefault() == 0),
+                undeterminedCount = suggestion.Issues.Count(i => i.Reviews.Select(r => (int?)r.Status).FirstOrDefault() == 2)
             };
         }
     }
