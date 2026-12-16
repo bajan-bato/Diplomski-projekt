@@ -28,14 +28,6 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Suggestion> Suggestions { get; set; }
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        if (!optionsBuilder.IsConfigured)
-        {
-            optionsBuilder.UseNpgsql("Host=localhost;Port=5433;Database=;Username=;Password=");
-        }
-    }
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Analysis>(entity =>
@@ -105,6 +97,8 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Url)
                 .HasMaxLength(1000)
                 .HasColumnName("url");
+            entity.Property(e => e.Publisher)
+                .HasColumnName("publisher");
         });
 
         modelBuilder.Entity<Resource>(entity =>
@@ -141,6 +135,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Issueid).HasColumnName("issueid");
             entity.Property(e => e.Analysisid).HasColumnName("analysisid");
             entity.Property(e => e.Status).HasColumnName("status");
+            entity.Property(e => e.Explanation).HasColumnName("explanation");
 
             entity.HasOne(d => d.Analysis).WithMany(p => p.Reviews)
                 .HasForeignKey(d => d.Analysisid)
@@ -174,6 +169,9 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Title)
                 .HasMaxLength(100)
                 .HasColumnName("title");
+            entity.Property(e => e.Url)
+                .HasMaxLength(1000)
+                .HasColumnName("url");
 
             entity.HasOne(d => d.Package).WithMany(p => p.Suggestions)
                 .HasForeignKey(d => d.Packageid)

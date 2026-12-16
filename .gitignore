@@ -3,6 +3,8 @@
 **/bin/
 **/obj/
 
+*.csproj.user
+
 # Tajne i lokalna okruzenja
 .env
 .venv/

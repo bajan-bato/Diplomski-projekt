@@ -12,6 +12,8 @@ public partial class Package
     public string Description { get; set; } = null!;
 
     public string Url { get; set; } = null!;
+    
+    public string? Publisher { get; set; } = null!;
 
     public virtual ICollection<Resource> Resources { get; set; } = new List<Resource>();
 

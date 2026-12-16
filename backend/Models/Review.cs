@@ -11,6 +11,8 @@ public partial class Review
 
     public int Analysisid { get; set; }
 
+    public string Explanation { get; set; } = null!;
+
     public virtual Analysis Analysis { get; set; } = null!;
 
     public virtual Issue Issue { get; set; } = null!;

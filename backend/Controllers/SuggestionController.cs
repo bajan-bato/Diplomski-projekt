@@ -1,12 +1,13 @@
 ﻿using System;
 using backend.Data;
+using backend.Mappers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Controllers
 {
-    [ApiController]
     [Route("api/[controller]")]
+    [ApiController]
     public class SuggestionController : ControllerBase
     {
         private readonly AppDbContext ctx;
@@ -17,17 +18,26 @@ namespace backend.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Get()
+        public async Task<IActionResult> GetAllSuggestions()
         {
-            var suggestions = await ctx.Suggestions.ToListAsync();
+            var suggestions = await ctx.Suggestions
+                .Include(s => s.Issues)
+                    .ThenInclude(i => i.Reviews)
+                .Select(s => s.ToSuggestionDTO())
+                .ToListAsync();
 
             return Ok(suggestions);
         }
 
         [HttpGet("{id}")]
-        public async Task<IActionResult> Get(int id)
+        public async Task<IActionResult> GetSuggestionById(int id)
         {
-            var suggestion = await ctx.Suggestions.FindAsync(id);
+            var suggestion = await ctx.Suggestions
+                .Include(s => s.Issues)
+                    .ThenInclude(i => i.Reviews)
+                .Where(s => s.Suggestionid == id)
+                .Select(s => s.ToSuggestionDTO())
+                .FirstOrDefaultAsync();
 
             if (suggestion == null)
             {
@@ -35,6 +45,19 @@ namespace backend.Controllers
             }
 
             return Ok(suggestion);
+        }
+
+        [HttpGet("package/{packageId}")]
+        public async Task<IActionResult> GetSuggestionsByPackageId(string packageId)
+        {
+            var suggestions = await ctx.Suggestions
+                .Include(s => s.Issues)
+                    .ThenInclude(i => i.Reviews)
+                .Where(s => s.Packageid == packageId)
+                .Select(s => s.ToSuggestionDTO())
+                .ToListAsync();
+
+            return Ok(suggestions);
         }
     }
 }
