@@ -11,6 +11,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/root/Diplomski-projekt
+Environment=PYTHONUNBUFFERED=1
 # .env u korijenu repoa sadrzi DATABASE_URL i ANTHROPIC_API_KEY (chmod 600, nije u gitu)
 ExecStart=/root/Diplomski-projekt/.venv/bin/python -m pipeline.run watch --max-cost 1.0
 Nice=10

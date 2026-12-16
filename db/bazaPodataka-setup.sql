@@ -3,7 +3,7 @@ CREATE TABLE PACKAGE
   packageId VARCHAR(100) NOT NULL,
   title VARCHAR(255) NOT NULL,
   description TEXT NOT NULL,
-  url VARCHAR(1000) NOT NULL,
+  url VARCHAR(1000) NOT NULL,   -- link na stranicu skupa podataka: https://data.gov.hr/ckan/hr/dataset/{name}
   PRIMARY KEY (packageId)
 );
 
@@ -14,6 +14,7 @@ CREATE TABLE SUGGESTION
   title VARCHAR(255) NOT NULL,
   datetime TIMESTAMP NOT NULL,
   packageId VARCHAR(100) NOT NULL,
+  url VARCHAR(1000),            -- link na stranicu prijedloga na portalu (npr. /suggestionsfix/215/Naslov)
   PRIMARY KEY (suggestionId),
   FOREIGN KEY (packageId) REFERENCES PACKAGE(packageId)
 );
