@@ -1,0 +1,2 @@
+# Shell skripte moraju imati LF zavrsetke redaka da bi radile na Linux serveru
+*.sh text eol=lf
