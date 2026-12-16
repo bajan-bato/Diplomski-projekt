@@ -41,7 +41,8 @@ namespace backend.Controllers
                 return BadRequest("Page number out of bounds.");
             }
 
-            var packages = await ctx.Packages.Skip((pageNumber - 1) * numberOfPackagesPerPage)
+            var packages = await ctx.Packages.OrderBy(p => p.Title)
+                                             .Skip((pageNumber - 1) * numberOfPackagesPerPage)
                                              .Take(numberOfPackagesPerPage)
                                              .Select(p => p.ToPackageDTO())
                                              .ToListAsync();
@@ -63,7 +64,7 @@ namespace backend.Controllers
         }
 
         [HttpGet("search")]
-        public async Task<ActionResult<PagedResult<PackageDTO>>> SearchPackages([FromQuery] string searchTerm, [FromQuery] int pageNumber = 1)
+        public async Task<ActionResult<PagedResult<PackageDTO>>> SearchPackages([FromQuery] string searchTerm, [FromQuery] string? searchTarget, [FromQuery] int pageNumber = 1)
         {
             if (pageNumber <= 0 || string.IsNullOrWhiteSpace(searchTerm))
             {
@@ -72,7 +73,20 @@ namespace backend.Controllers
 
             var query = await ctx.Packages.AsNoTracking().ToListAsync();
 
-            var relevantPackages = query.Select(p => new { Package = p, Score = Fuzz.PartialRatio(p.Title, searchTerm, PreprocessMode.Full) })
+            var relevantPackages = query.Select(p => 
+                                                {
+                                                    var titleScore = Fuzz.PartialRatio(p.Title, searchTerm, PreprocessMode.Full);
+                                                    var publisherScore = Fuzz.PartialRatio(p.Publisher ?? "", searchTerm, PreprocessMode.Full);
+
+                                                    var score = searchTarget switch
+                                                    {
+                                                        "title" => titleScore,
+                                                        "publisher" => publisherScore,
+                                                        _ => Math.Max(titleScore, publisherScore)
+                                                    };
+
+                                                    return new { Package = p, Score = score };
+                                                })
                                         .Where(x => x.Score >= 70)
                                         .OrderByDescending(x => x.Score)
                                         .Select(x => x.Package)
