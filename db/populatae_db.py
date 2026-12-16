@@ -1,4 +1,5 @@
 import sqlite3
+import urllib.parse
 import urllib.request
 import json
 from datetime import datetime
@@ -15,6 +16,25 @@ def fetch(url):
     return json.loads(resp.read())
 
 
+# Stranica prijedloga na portalu ovisi o tipu prijedloga (svaki tip ima svoj brojac ID-jeva)
+SUGGESTION_PATHS = {'new': 'suggestions', 'edit': 'suggestionsedit', 'fix': 'suggestionsfix'}
+
+
+def suggestion_url(d):
+    """Link na stranicu prijedloga, kao na portalu: /suggestionsfix/215/Naslov%20prijedloga"""
+    path = SUGGESTION_PATHS.get(d.get('type'))
+    if not path:
+        return None
+    # isto kao JavaScript encodeURIComponent koji koristi portal
+    title = urllib.parse.quote(d['title'] or '', safe="!'()*-._~")
+    return f"https://data.gov.hr/{path}/{int(d['suggestionId'])}/{title}"
+
+
+def package_url(name):
+    """Link na stranicu skupa podataka (ne na API poziv)."""
+    return f"https://data.gov.hr/ckan/hr/dataset/{name}"
+
+
 def get_suggestions():
     data = fetch('https://data.gov.hr/Suggestions/selectAllRow').get('root', [])
     ret = []
@@ -23,11 +43,12 @@ def get_suggestions():
             continue
         ret.append({
             # suggestionId na portalu ne ide preko 999 i ponavlja se, pa se kombinira s userId
-            'suggestionId'  :   d['suggestionId'] + d['userId'] * 1000,
+            'suggestionId'  :   int(d['suggestionId']) + int(d['userId']) * 1000,
             'text'          :   d['description'],
             'title'         :   d['title'],
             'datetime'      :   d['dateTime'],
-            'packageId'     :   d['datasetId']
+            'packageId'     :   d['datasetId'],
+            'url'           :   suggestion_url(d),
         })
     return ret
 
@@ -52,7 +73,7 @@ def get_packages_and_resources(ids):
             'packageId'     :   data['id'],
             'title'         :   data['title'],
             'description'   :   data['notes'] or '',
-            'url'           :   f'https://data.gov.hr/ckan/api/3/action/package_show?id={id}'
+            'url'           :   package_url(data['name']),
         })
         for r in data['resources']:
             if not r:
@@ -89,14 +110,17 @@ if __name__ == '__main__':
     cur = con.cursor()
 
     for p in packages:
-        cur.execute("INSERT OR IGNORE INTO PACKAGE(packageId, title, description, url) "
-                    "VALUES (?, ?, ?, ?);",
+        # url se osvjezava i za postojece pakete
+        cur.execute("INSERT INTO PACKAGE(packageId, title, description, url) "
+                    "VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(packageId) DO UPDATE SET url = excluded.url;",
                     (p['packageId'], p['title'], p['description'], p['url']))
 
     for s in suggestions:
-        cur.execute("INSERT OR IGNORE INTO SUGGESTION(suggestionId, text, title, datetime, packageId) "
-                    "VALUES (?, ?, ?, ?, ?);",
-                    (s['suggestionId'], s['text'], s['title'], s['datetime'], s['packageId']))
+        cur.execute("INSERT INTO SUGGESTION(suggestionId, text, title, datetime, packageId, url) "
+                    "VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(suggestionId) DO UPDATE SET url = excluded.url;",
+                    (s['suggestionId'], s['text'], s['title'], s['datetime'], s['packageId'], s['url']))
 
     for r in resources:
         # name se osvjezava i za postojece resurse

@@ -15,7 +15,7 @@ _engine = None
 def engine():
     global _engine
     if _engine is None:
-        _engine = create_engine(config.DATABASE_URL, future=True)
+        _engine = create_engine(config.DATABASE_URL, future=True, pool_pre_ping=True, pool_recycle=300)
     return _engine
 
 
