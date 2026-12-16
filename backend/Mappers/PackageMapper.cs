@@ -12,7 +12,8 @@ namespace backend.Mappers
                 packageId = package.Packageid,
                 title = package.Title,
                 description = package.Description,
-                url = package.Url
+                url = package.Url,
+                publisher = package.Publisher
             };
         }
     }

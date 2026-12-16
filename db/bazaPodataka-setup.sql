@@ -4,6 +4,7 @@ CREATE TABLE PACKAGE
   title VARCHAR(100) NOT NULL,
   description VARCHAR(1000) NOT NULL,
   url VARCHAR(1000) NOT NULL,
+  publisher TEXT,
   PRIMARY KEY (packageId)
 );
 

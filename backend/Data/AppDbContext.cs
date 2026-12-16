@@ -97,6 +97,8 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Url)
                 .HasMaxLength(1000)
                 .HasColumnName("url");
+            entity.Property(e => e.Publisher)
+                .HasColumnName("publisher");
         });
 
         modelBuilder.Entity<Resource>(entity =>

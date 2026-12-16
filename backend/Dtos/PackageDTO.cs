@@ -8,5 +8,6 @@ namespace backend.Dtos
         public string title { get; set; } = null!;
         public string description { get; set; } = null!;
         public string url { get; set; } = null!;
+        public string? publisher { get; set; } = null!;
     }
 }
