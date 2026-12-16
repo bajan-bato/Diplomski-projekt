@@ -4,6 +4,7 @@ CREATE TABLE PACKAGE
   title VARCHAR(255) NOT NULL,
   description TEXT NOT NULL,
   url VARCHAR(1000) NOT NULL,   -- link na stranicu skupa podataka: https://data.gov.hr/ckan/hr/dataset/{name}
+  publisher TEXT,               -- izdavac skupa podataka (CKAN organization.title)
   PRIMARY KEY (packageId)
 );
 
