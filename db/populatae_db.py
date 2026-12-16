@@ -35,6 +35,11 @@ def package_url(name):
     return f"https://data.gov.hr/ckan/hr/dataset/{name}"
 
 
+def package_publisher(data):
+    """Izdavac skupa podataka: naziv organizacije na CKAN-u (npr. "Grad Zagreb")."""
+    return ((data.get('organization') or {}).get('title') or '').strip() or None
+
+
 def get_suggestions():
     data = fetch('https://data.gov.hr/Suggestions/selectAllRow').get('root', [])
     ret = []
@@ -74,6 +79,7 @@ def get_packages_and_resources(ids):
             'title'         :   data['title'],
             'description'   :   data['notes'] or '',
             'url'           :   package_url(data['name']),
+            'publisher'     :   package_publisher(data),
         })
         for r in data['resources']:
             if not r:
@@ -110,11 +116,11 @@ if __name__ == '__main__':
     cur = con.cursor()
 
     for p in packages:
-        # url se osvjezava i za postojece pakete
-        cur.execute("INSERT INTO PACKAGE(packageId, title, description, url) "
-                    "VALUES (?, ?, ?, ?) "
-                    "ON CONFLICT(packageId) DO UPDATE SET url = excluded.url;",
-                    (p['packageId'], p['title'], p['description'], p['url']))
+        # url i izdavac se osvjezavaju i za postojece pakete
+        cur.execute("INSERT INTO PACKAGE(packageId, title, description, url, publisher) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(packageId) DO UPDATE SET url = excluded.url, publisher = excluded.publisher;",
+                    (p['packageId'], p['title'], p['description'], p['url'], p['publisher']))
 
     for s in suggestions:
         cur.execute("INSERT INTO SUGGESTION(suggestionId, text, title, datetime, packageId, url) "
