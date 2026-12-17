@@ -23,6 +23,10 @@ export interface RawSuggestion {
   title: string;
   datetime: string;
   packageId: string;
+  url?: string;
+  doneCount?: number;
+  notDoneCount?: number;
+  undeterminedCount?: number;
 }
 
 export interface RawIssue {

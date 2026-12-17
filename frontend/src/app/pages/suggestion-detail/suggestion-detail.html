@@ -20,7 +20,7 @@
     </div>
   } @else {
     <header class="package-heading">
-      <h2 class="package-heading__title">{{ pkg()?.title }}</h2>
+      <h1 class="package-heading__title">{{ pkg()?.title }}</h1>
       @if (pkg()?.publisher) {
         <p class="package-heading__publisher">Izdavač: {{ pkg()!.publisher }}</p>
       }
@@ -42,6 +42,16 @@
         {{ suggestion()?.datetime | date: 'dd.MM.yyyy. HH:mm' }}
       </p>
       <p class="suggestion-text">{{ suggestion()?.text }}</p>
+      @if (suggestion()?.url) {
+        <a
+          class="source-link"
+          [href]="suggestion()!.url"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Izvorni prijedlog na portalu &#8599;
+        </a>
+      }
     </section>
 
     <div class="analysis-strip">
@@ -56,6 +66,9 @@
           &larr;
         </button>
         <span class="analysis-strip__label">Analiza #{{ analysisNumber() }}</span>
+        <span class="analysis-strip__datetime">
+          {{ analysis.datetime | date: 'dd.MM.yyyy. HH:mm' }}
+        </span>
         <button
           type="button"
           class="btn btn--icon"
@@ -69,13 +82,13 @@
         <span class="analysis-strip__label">Nema dostupnih analiza</span>
       }
       <label class="analysis-strip__date">
-        Datum analize
+        Stanje na dan:
         <input
           type="date"
           [value]="selectedDate()"
           (change)="onDateChange($event)"
           [disabled]="analysisLoading()"
-          aria-label="Datum analize"
+          aria-label="Stanje na dan"
         />
       </label>
     </div>
@@ -84,16 +97,79 @@
       <p class="state-message state-message--error" role="alert">{{ analysisError() }}</p>
     }
 
+    <div class="detail-meta-row">
+      <div class="legend" aria-label="Legenda statusa">
+        <span class="legend-pill legend-pill--fixed">&#10003; popravljeno</span>
+        <span class="legend-pill legend-pill--unfixed">&#10007; nije popravljeno</span>
+        <span class="legend-pill legend-pill--unknown">? nije moguće odrediti</span>
+        <span class="legend-pill legend-pill--unavailable">&ndash; status nije dostupan</span>
+      </div>
+      @if (latestAnalysisDatetime()) {
+        <span class="last-check">
+          Zadnja provjera: {{ latestAnalysisDatetime() | date: 'dd.MM.yyyy. HH:mm' }}
+        </span>
+      }
+    </div>
+
+    <div class="issue-filter" role="group" aria-label="Prikaži po statusu">
+      <span class="issue-filter__label">Prikaži:</span>
+      @for (option of issueFilterOptions; track option.value) {
+        <button
+          type="button"
+          class="filter-pill"
+          [class.filter-pill--selected]="issueFilter() === option.value"
+          [attr.aria-pressed]="issueFilter() === option.value"
+          (click)="setIssueFilter(option.value)"
+        >
+          {{ option.label }} ({{ countForFilter(option.value) }})
+        </button>
+      }
+    </div>
+
     <section class="panel">
       <h3>Natuknice</h3>
       @if (issues().length === 0) {
         <p class="state-message">Ovaj prijedlog nema natuknica.</p>
+      } @else if (filteredIssues().length === 0) {
+        <p class="state-message">Nema natuknica ovog statusa.</p>
       } @else {
         <ul class="issue-list">
-          @for (issue of issues(); track issue.issueId) {
+          @for (issue of filteredIssues(); track issue.issueId) {
             <li class="issue-list__item">
-              <span class="issue-list__text">{{ issue.text }}</span>
-              <app-status-label [status]="reviewStatusFor(issue.issueId)" />
+              <div class="issue-row">
+                @if (explanationFor(issue.issueId); as explanation) {
+                  <button
+                    type="button"
+                    class="issue-toggle"
+                    (click)="toggleIssue(issue.issueId)"
+                    [attr.aria-expanded]="isExpanded(issue.issueId)"
+                    [attr.aria-controls]="'explanation-' + issue.issueId"
+                    [attr.aria-label]="
+                      (isExpanded(issue.issueId) ? 'Sakrij' : 'Prikaži') + ' obrazloženje'
+                    "
+                  >
+                    {{ isExpanded(issue.issueId) ? '&#9662;' : '&#9656;' }}
+                  </button>
+                }
+                <span class="issue-list__text">{{ issue.text }}</span>
+                <app-status-label [status]="reviewStatusFor(issue.issueId)" />
+              </div>
+              @if (explanationFor(issue.issueId); as explanation) {
+                @if (isExpanded(issue.issueId)) {
+                  <div class="explanation" [id]="'explanation-' + issue.issueId">
+                    @let parsed = parseExplanation(explanation);
+                    <h4 class="explanation__heading">Obrazloženje</h4>
+                    <p class="explanation__text">{{ parsed.text }}</p>
+                    @if (parsed.evidence) {
+                      <h4 class="explanation__heading">Dokaz iz podataka</h4>
+                      <div class="explanation__evidence">{{ parsed.evidence }}</div>
+                    }
+                    @if (parsed.model) {
+                      <p class="explanation__model">Provjerio model: {{ parsed.model }}</p>
+                    }
+                  </div>
+                }
+              }
             </li>
           }
         </ul>

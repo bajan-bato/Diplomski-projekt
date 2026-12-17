@@ -108,8 +108,4 @@
   padding: 1rem;
 }
 
-@media (min-width: 900px) {
-  .drawer--open ~ .app-shell__content {
-    margin-left: 16rem;
-  }
-}
+// Drawer overlays content at all widths (wireframe 02); no desktop push.

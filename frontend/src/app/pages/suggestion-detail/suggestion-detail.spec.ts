@@ -78,7 +78,14 @@ describe('SuggestionDetailComponent', () => {
     bySuggestionRequest(null).flush({
       analysis: { analysisId: 300, datetime: '2024-03-01T00:00:00', idPrev: 100, idNext: null },
       analysisNumber: 4,
-      reviews: [{ status: 1, issueId: 1, analysisId: 300, explanation: null }],
+      reviews: [
+        {
+          status: 1,
+          issueId: 1,
+          analysisId: 300,
+          explanation: '[verified] Issue A is fixed. (model: gpt-x) | Dokaz: file.ts line 3',
+        },
+      ],
     });
   }
 
@@ -227,6 +234,7 @@ describe('SuggestionDetailComponent', () => {
       analysisNumber: 1,
       reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
     });
+    flushLatestAnalysis();
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #1');
@@ -285,6 +293,7 @@ describe('SuggestionDetailComponent', () => {
       analysisNumber: 1,
       reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
     });
+    flushLatestAnalysis();
     fixture.detectChanges();
 
     const router = TestBed.inject(Router);
@@ -315,6 +324,7 @@ describe('SuggestionDetailComponent', () => {
       analysisNumber: 1,
       reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
     });
+    flushLatestAnalysis();
     fixture.detectChanges();
 
     pickDate(dateInput(fixture), '');
@@ -322,5 +332,126 @@ describe('SuggestionDetailComponent', () => {
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #4');
+  });
+
+  function explanationToggles(fixture: { nativeElement: unknown }): HTMLButtonElement[] {
+    return Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        'button[aria-label*="obrazloženje" i]',
+      ),
+    ) as HTMLButtonElement[];
+  }
+
+  it('shows the source link, analysis datetime, legend and latest-check date', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const source = Array.from(el.querySelectorAll('a')).find((a) =>
+      a.textContent?.includes('Izvorni prijedlog na portalu'),
+    ) as HTMLAnchorElement;
+    expect(source.href).toBe('https://example.com/prijedlog');
+    expect(el.textContent).toContain('01.03.2024. 00:00');
+    expect(el.textContent).toContain('Zadnja provjera:');
+    expect(el.textContent).toContain('01.03.2024. 00:00');
+    expect(el.textContent).toContain('nije popravljeno');
+    expect(el.textContent).toContain('nije moguće odrediti');
+  });
+
+  it('keeps Zadnja provjera at the latest analysis after picking an older date', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    pickDate(dateInput(fixture), '2024-01-20');
+    byDateRequest('2024-01-20').flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T12:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
+    });
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Analiza #1');
+    expect(text).toContain('01.01.2024. 12:00');
+    expect(text).toContain('Zadnja provjera:');
+    expect(text).toContain('01.03.2024. 00:00');
+  });
+
+  it('expands a parsed explanation dropdown and has no toggle for a missing review', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const toggles = explanationToggles(fixture);
+    expect(toggles.length).toBe(1);
+    expect(toggles[0].getAttribute('aria-expanded')).toBe('false');
+    expect(el.textContent).not.toContain('Dokaz iz podataka');
+
+    toggles[0].click();
+    fixture.detectChanges();
+
+    const text = el.textContent ?? '';
+    expect(toggles[0].getAttribute('aria-expanded')).toBe('true');
+    expect(text).toContain('Obrazloženje');
+    expect(text).toContain('Issue A is fixed.');
+    expect(text).not.toContain('[verified]');
+    expect(text).toContain('Dokaz iz podataka');
+    expect(text).toContain('file.ts line 3');
+    expect(text).toContain('Provjerio model: gpt-x');
+  });
+
+  it('shows the raw explanation as fallback and no toggle for an empty explanation', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    arrowButton(fixture, 'Prethodna analiza').click();
+    bySuggestionRequest(100).flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [
+        { status: 0, issueId: 1, analysisId: 100, explanation: 'Samo tekst bez uzorka.' },
+        { status: 2, issueId: 2, analysisId: 100, explanation: '' },
+      ],
+    });
+    fixture.detectChanges();
+
+    const toggles = explanationToggles(fixture);
+    expect(toggles.length).toBe(1);
+    toggles[0].click();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Samo tekst bez uzorka.');
+    expect(text).not.toContain('Dokaz iz podataka');
+  });
+
+  it('filters issues by status with counts for the current analysis', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const filterButton = (label: string) =>
+      Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes(label),
+      ) as HTMLButtonElement;
+
+    expect(filterButton('Sve').textContent).toContain('(2)');
+    expect(filterButton('Popravljeno').textContent).toContain('(1)');
+    expect(filterButton('Nije popravljeno').textContent).toContain('(0)');
+    expect(filterButton('Nije moguće odrediti').textContent).toContain('(0)');
+
+    filterButton('Popravljeno').click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Issue A');
+    expect(el.textContent).not.toContain('Issue B');
+
+    filterButton('Sve').click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Issue B');
   });
 });

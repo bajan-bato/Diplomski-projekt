@@ -3,13 +3,51 @@
 .search {
   display: flex;
   flex-wrap: wrap;
+  align-items: end;
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
 
 .search__field {
   display: flex;
+  flex: 0 1 40rem;
   flex-direction: column;
   gap: 0.25rem;
   font-weight: 600;
+}
+
+.search__field input {
+  height: 2.375rem;
+}
+
+.search__targets {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.search-pill {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.search-pill--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-muted);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.count-chip {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface-alt);
+  color: var(--color-muted);
+  font-size: 0.85rem;
 }

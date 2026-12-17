@@ -110,7 +110,10 @@ explanation
 
 - Packages page: `?q={searchTerm}&target={title|publisher}&page={n}`
   (params omitted when empty / page 1). Refresh restores the search.
-  Emptying the search input returns to the plain paged list.
+  Searching runs on the "Traži" button / Enter (target pills only select
+  the target); submitting an empty term returns to the plain paged list.
+  Package cards show the publisher (packageId if none) and a suggestion
+  count chip loaded via `GET /api/Suggestion/package/{packageId}`.
 - Suggestion detail: `?date={YYYY-MM-DD}`. On refresh the analysis for
   that date is loaded via `by-date`; using the prev/next arrows removes
   the param (and clears the date input) and loads via `by-suggestion`.

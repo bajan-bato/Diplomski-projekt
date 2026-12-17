@@ -35,8 +35,16 @@ describe('PackagesListComponent', () => {
     );
   }
 
+  function flushPendingCounts(countsById: Record<string, unknown[]> = {}) {
+    for (const req of httpMock.match((r) => r.url.startsWith(`${base}/suggestion/package/`))) {
+      const id = decodeURIComponent(req.request.url.split('/package/').pop()!);
+      req.flush(countsById[id] ?? []);
+    }
+  }
+
   function flushPage(pageNumber: number, packages: unknown[], totalPages: number) {
     pageRequest(pageNumber).flush({ packages, totalPages });
+    flushPendingCounts();
   }
 
   afterEach(() => httpMock.verify());
@@ -65,10 +73,11 @@ describe('PackagesListComponent', () => {
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('pkg-a');
+    expect(text).not.toContain('pkg-a');
     expect(text).toContain('Naslov A');
     expect(text).toContain('Opis A');
     expect(text).toContain('Izdavač A');
+    expect(text).toContain('0 prijedloga');
   });
 
   it('shows an empty state when there are no packages', () => {
@@ -133,78 +142,88 @@ describe('PackagesListComponent', () => {
         totalPages: 2,
       },
     );
+    flushPendingCounts({ 'pkg-s': [{ suggestionId: 1 }] });
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     expect((el.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('sport');
-    expect((el.querySelector('select') as HTMLSelectElement).value).toBe('title');
+    const titlePill = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Naslov',
+    );
+    expect(titlePill?.getAttribute('aria-pressed')).toBe('true');
     expect(el.textContent).toContain('Sport u školi');
+    expect(el.textContent).toContain('1 prijedlog');
     expect(el.textContent).toContain('Stranica 2 od 2');
   });
 
-  it('searches after typing and navigates back to page 1 browse when the input is emptied', () => {
-    vi.useFakeTimers();
-    try {
-      const fixture = createComponent();
-      const router = TestBed.inject(Router);
-      const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-      flushPage(1, makePackages(1, 3), 1);
-      fixture.detectChanges();
+  function clickSearchButton(el: HTMLElement) {
+    const button = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Traži',
+    ) as HTMLButtonElement;
+    button.click();
+  }
 
-      const input = (fixture.nativeElement as HTMLElement).querySelector(
-        'input[type="search"]',
-      ) as HTMLInputElement;
-      input.value = 'nogomet';
-      input.dispatchEvent(new Event('input'));
-      vi.advanceTimersByTime(300);
+  it('searches only on Traži and navigates back to page 1 browse when the input is emptied', () => {
+    const fixture = createComponent();
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    flushPage(1, makePackages(1, 3), 1);
+    fixture.detectChanges();
 
-      expect(navigateSpy).toHaveBeenCalledWith(
-        ['/packages'],
-        expect.objectContaining({
-          replaceUrl: true,
-          queryParams: { q: 'nogomet', target: null, page: null },
-        }),
-      );
-      searchRequest('nogomet', null, 1).flush({ packages: makePackages(1, 2), totalPages: 1 });
-      fixture.detectChanges();
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Naslov 2');
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('input[type="search"]') as HTMLInputElement;
+    input.value = 'nogomet';
+    input.dispatchEvent(new Event('input'));
+    httpMock.expectNone(
+      (req) => req.url === `${base}/package/search`,
+    );
 
-      input.value = '';
-      input.dispatchEvent(new Event('input'));
-      vi.advanceTimersByTime(300);
-      flushPage(1, makePackages(1, 3), 1);
-      fixture.detectChanges();
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Naslov 3');
-    } finally {
-      vi.useRealTimers();
-    }
+    clickSearchButton(el);
+    expect(navigateSpy).toHaveBeenCalledWith(
+      ['/packages'],
+      expect.objectContaining({
+        replaceUrl: true,
+        queryParams: { q: 'nogomet', target: null, page: null },
+      }),
+    );
+    searchRequest('nogomet', null, 1).flush({ packages: makePackages(1, 2), totalPages: 1 });
+    flushPendingCounts();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Naslov 2');
+
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    clickSearchButton(el);
+    flushPage(1, makePackages(1, 3), 1);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Naslov 3');
   });
 
-  it('sends the selected search target and shows a search-specific empty state', () => {
-    vi.useFakeTimers();
-    try {
-      const fixture = createComponent();
-      flushPage(1, makePackages(1, 3), 1);
-      fixture.detectChanges();
+  it('sends the selected search target pill on Traži and shows a search-specific empty state', () => {
+    const fixture = createComponent();
+    flushPage(1, makePackages(1, 3), 1);
+    fixture.detectChanges();
 
-      const el = fixture.nativeElement as HTMLElement;
-      const input = el.querySelector('input[type="search"]') as HTMLInputElement;
-      input.value = 'sport';
-      input.dispatchEvent(new Event('input'));
-      vi.advanceTimersByTime(300);
-      searchRequest('sport', null, 1).flush({ packages: makePackages(1, 1), totalPages: 1 });
-      fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('input[type="search"]') as HTMLInputElement;
+    input.value = 'sport';
+    input.dispatchEvent(new Event('input'));
+    clickSearchButton(el);
+    searchRequest('sport', null, 1).flush({ packages: makePackages(1, 1), totalPages: 1 });
+    flushPendingCounts();
+    fixture.detectChanges();
 
-      const select = el.querySelector('select') as HTMLSelectElement;
-      select.value = 'publisher';
-      select.dispatchEvent(new Event('change'));
-      searchRequest('sport', 'publisher', 1).flush({ packages: [], totalPages: 1 });
-      fixture.detectChanges();
+    const pill = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Izdavač',
+    ) as HTMLButtonElement;
+    pill.click();
+    httpMock.expectNone((req) => req.url === `${base}/package/search`);
 
-      expect(el.textContent).toContain('Nema paketa koji odgovaraju pretrazi');
-    } finally {
-      vi.useRealTimers();
-    }
+    clickSearchButton(el);
+    searchRequest('sport', 'publisher', 1).flush({ packages: [], totalPages: 1 });
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Nema paketa koji odgovaraju pretrazi');
   });
 
   it('loads the page from the URL and paginates via the backend', () => {

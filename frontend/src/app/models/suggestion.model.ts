@@ -6,4 +6,8 @@ export interface Suggestion {
   /** ISO datetime string as returned by the API. */
   datetime: string;
   packageId: string;
+  url: string;
+  doneCount: number;
+  notDoneCount: number;
+  undeterminedCount: number;
 }

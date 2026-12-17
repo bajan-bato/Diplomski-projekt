@@ -37,6 +37,10 @@ export function toSuggestion(raw: RawSuggestion): Suggestion {
     title: raw.title,
     datetime: raw.datetime,
     packageId: raw.packageId,
+    url: raw.url ?? '',
+    doneCount: raw.doneCount ?? 0,
+    notDoneCount: raw.notDoneCount ?? 0,
+    undeterminedCount: raw.undeterminedCount ?? 0,
   };
 }
 
@@ -70,5 +74,6 @@ export function toReview(raw: RawReview): Review {
     status: raw.status as ReviewStatus,
     issueId: raw.issueId,
     analysisId: raw.analysisId,
+    explanation: raw.explanation ?? '',
   };
 }

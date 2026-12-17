@@ -1,0 +1,101 @@
+.back-link {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.package-publisher {
+  margin: 0 0 0.25rem;
+  color: var(--color-muted);
+}
+
+.portal-link {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.suggestion-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.checkbox-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.checkbox-field input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-muted);
+}
+
+.sort-field select {
+  padding: 0.15rem 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.suggestion-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.suggestion-card__main {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.count-pills {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.625rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.count-pill--done {
+  color: var(--status-fixed);
+  background: var(--status-fixed-bg);
+  border-color: var(--status-fixed);
+}
+
+.count-pill--not-done {
+  color: var(--status-unfixed);
+  background: var(--status-unfixed-bg);
+  border-color: var(--status-unfixed);
+}
+
+.count-pill--undetermined {
+  color: var(--status-unknown);
+  background: var(--status-unknown-bg);
+  border-color: var(--status-unknown);
+}

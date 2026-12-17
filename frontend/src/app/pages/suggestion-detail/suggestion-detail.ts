@@ -15,7 +15,7 @@ import { StatusLabelComponent } from '../../components/status-label/status-label
 import { Analysis, AnalysisWithReviews } from '../../models/analysis.model';
 import { Issue } from '../../models/issue.model';
 import { Package } from '../../models/package.model';
-import { ReviewStatus } from '../../models/review.model';
+import { Review, ReviewStatus } from '../../models/review.model';
 import { Suggestion } from '../../models/suggestion.model';
 import { AnalysisService } from '../../services/analysis.service';
 import { IssueService } from '../../services/issue.service';
@@ -23,6 +23,13 @@ import { PackageService } from '../../services/package.service';
 import { SuggestionService } from '../../services/suggestion.service';
 
 type NavDirection = 'prev' | 'next';
+type IssueFilter = 'all' | ReviewStatus;
+
+interface ParsedExplanation {
+  text: string;
+  evidence?: string;
+  model?: string;
+}
 
 @Component({
   selector: 'app-suggestion-detail',
@@ -46,7 +53,27 @@ export class SuggestionDetailComponent {
 
   protected readonly currentAnalysis = signal<Analysis | null>(null);
   protected readonly analysisNumber = signal<number | null>(null);
-  protected readonly reviewsByIssueId = signal<Map<number, ReviewStatus>>(new Map());
+  protected readonly reviewsByIssueId = signal<Map<number, Review>>(new Map());
+  protected readonly latestAnalysisDatetime = signal<string | null>(null);
+  protected readonly expandedIssueIds = signal<ReadonlySet<number>>(new Set());
+  protected readonly issueFilter = signal<IssueFilter>('all');
+
+  protected readonly issueFilterOptions: ReadonlyArray<{ value: IssueFilter; label: string }> = [
+    { value: 'all', label: 'Sve' },
+    { value: ReviewStatus.Popravljeno, label: 'Popravljeno' },
+    { value: ReviewStatus.NijePopravljeno, label: 'Nije popravljeno' },
+    { value: ReviewStatus.NijeMoguceOdrediti, label: 'Nije moguće odrediti' },
+  ];
+
+  protected readonly filteredIssues = computed(() => {
+    const filter = this.issueFilter();
+    if (filter === 'all') {
+      return this.issues();
+    }
+    return this.issues().filter(
+      (issue) => this.reviewsByIssueId().get(issue.issueId)?.status === filter,
+    );
+  });
   protected readonly noAnalyses = signal(false);
   protected readonly selectedDate = signal('');
   protected readonly analysisLoading = signal(false);
@@ -92,6 +119,9 @@ export class SuggestionDetailComponent {
     this.currentAnalysis.set(null);
     this.analysisNumber.set(null);
     this.reviewsByIssueId.set(new Map());
+    this.latestAnalysisDatetime.set(null);
+    this.expandedIssueIds.set(new Set());
+    this.issueFilter.set('all');
     this.noAnalyses.set(false);
     this.selectedDate.set(this.snapshotDate());
     this.analysisLoading.set(false);
@@ -150,13 +180,36 @@ export class SuggestionDetailComponent {
     this.requestAnalysis(request, {
       suggestionToken,
       finishInitial: true,
+      trackLatest: !date,
       on404: () => this.noAnalyses.set(true),
     });
+    if (date) {
+      this.loadLatestDatetime(suggestionId, suggestionToken);
+    }
+  }
+
+  private loadLatestDatetime(suggestionId: number, suggestionToken: number): void {
+    this.analysisService
+      .getBySuggestion(suggestionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (data) => {
+          if (suggestionToken === this.suggestionLoadToken) {
+            this.latestAnalysisDatetime.set(data.analysis.datetime);
+          }
+        },
+        error: () => undefined,
+      });
   }
 
   private requestAnalysis(
     request: Observable<AnalysisWithReviews>,
-    options: { suggestionToken: number | null; finishInitial: boolean; on404: () => void },
+    options: {
+      suggestionToken: number | null;
+      finishInitial: boolean;
+      trackLatest?: boolean;
+      on404: () => void;
+    },
   ): void {
     const token = ++this.analysisLoadToken;
     this.analysisLoading.set(true);
@@ -171,6 +224,9 @@ export class SuggestionDetailComponent {
           return;
         }
         this.applyAnalysis(data);
+        if (options.trackLatest) {
+          this.latestAnalysisDatetime.set(data.analysis.datetime);
+        }
         if (options.finishInitial) {
           this.loading.set(false);
         }
@@ -199,8 +255,9 @@ export class SuggestionDetailComponent {
     this.currentAnalysis.set(data.analysis);
     this.analysisNumber.set(data.analysisNumber);
     this.reviewsByIssueId.set(
-      new Map(data.reviews.map((review) => [review.issueId, review.status])),
+      new Map(data.reviews.map((review) => [review.issueId, review])),
     );
+    this.expandedIssueIds.set(new Set());
     this.noAnalyses.set(false);
     this.prevUnavailable.set(false);
     this.nextUnavailable.set(false);
@@ -257,6 +314,7 @@ export class SuggestionDetailComponent {
     this.requestAnalysis(request, {
       suggestionToken: null,
       finishInitial: false,
+      trackLatest: !value,
       on404: () => {
         if (!value) {
           this.noAnalyses.set(true);
@@ -283,6 +341,54 @@ export class SuggestionDetailComponent {
   }
 
   protected reviewStatusFor(issueId: number): ReviewStatus | null {
-    return this.reviewsByIssueId().get(issueId) ?? null;
+    return this.reviewsByIssueId().get(issueId)?.status ?? null;
+  }
+
+  protected explanationFor(issueId: number): string | null {
+    const explanation = this.reviewsByIssueId().get(issueId)?.explanation.trim();
+    return explanation ? explanation : null;
+  }
+
+  protected isExpanded(issueId: number): boolean {
+    return this.expandedIssueIds().has(issueId);
+  }
+
+  protected toggleIssue(issueId: number): void {
+    const next = new Set(this.expandedIssueIds());
+    if (next.has(issueId)) {
+      next.delete(issueId);
+    } else {
+      next.add(issueId);
+    }
+    this.expandedIssueIds.set(next);
+  }
+
+  protected setIssueFilter(filter: IssueFilter): void {
+    this.issueFilter.set(filter);
+  }
+
+  protected countForFilter(filter: IssueFilter): number {
+    if (filter === 'all') {
+      return this.issues().length;
+    }
+    return this.issues().filter(
+      (issue) => this.reviewsByIssueId().get(issue.issueId)?.status === filter,
+    ).length;
+  }
+
+  protected parseExplanation(explanation: string): ParsedExplanation {
+    const withoutTag = explanation.replace(/^\[[^\]]*\]\s*/, '');
+    const match = withoutTag.match(
+      /^([\s\S]*?)\s*\(model:\s*([^)]*)\)\s*(?:\|\s*Dokaz:\s*([\s\S]*))?$/,
+    );
+    if (match) {
+      return {
+        text: match[1].trim(),
+        model: match[2].trim() || undefined,
+        evidence: match[3]?.trim() || undefined,
+      };
+    }
+    const [text, evidence] = withoutTag.split(/\|\s*Dokaz:\s*/, 2);
+    return { text: text.trim(), evidence: evidence?.trim() || undefined };
   }
 }

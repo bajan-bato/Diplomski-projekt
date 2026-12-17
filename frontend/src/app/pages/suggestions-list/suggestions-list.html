@@ -1,13 +1,43 @@
 <section class="page">
   <header class="page__header">
-    <p><a routerLink="/packages">&larr; Natrag na pakete</a></p>
+    <p><a class="back-link" routerLink="/packages">&larr; Natrag na pakete</a></p>
 
     @if (pkg(); as p) {
-      <h2>{{ p.title }}</h2>
+      <h1>{{ p.title }}</h1>
+      @if (p.publisher) {
+        <p class="package-publisher">{{ p.publisher }}</p>
+      }
+      @if (p.url) {
+        <p>
+          <a class="portal-link" [href]="p.url" target="_blank" rel="noopener noreferrer">
+            Otvori paket na portalu &#8599;
+          </a>
+        </p>
+      }
     } @else {
-      <h2>Prijedlozi</h2>
+      <h1>Prijedlozi</h1>
     }
   </header>
+
+  @if (!loading() && !notFound() && !error() && suggestions().length > 0) {
+    <div class="suggestion-controls">
+      <label class="checkbox-field">
+        <input
+          type="checkbox"
+          [checked]="showProcessedOnly()"
+          (change)="onProcessedChange($event)"
+        />
+        Prikaži samo obrađene prijedloge
+      </label>
+      <label class="sort-field">
+        Sortiraj:
+        <select [value]="sortDirection()" (change)="onSortChange($event)" aria-label="Sortiraj prijedloge">
+          <option value="newest">najnoviji</option>
+          <option value="oldest">najstariji</option>
+        </select>
+      </label>
+    </div>
+  }
 
   @if (loading()) {
     <p class="state-message" role="status">Učitavanje prijedloga…</p>
@@ -20,18 +50,35 @@
     <div class="state-message state-message--error" role="alert">
       <p>{{ error() }}</p>
     </div>
-  } @else if (suggestions().length === 0) {
-    <p class="state-message">Ovaj paket nema prijedloga.</p>
+  } @else if (visibleSuggestions().length === 0) {
+    @if (suggestions().length === 0) {
+      <p class="state-message">Ovaj paket nema prijedloga.</p>
+    } @else {
+      <p class="state-message">Nema prijedloga koji odgovaraju odabranom filtru.</p>
+    }
   } @else {
     <ul class="card-list">
-      @for (suggestion of suggestions(); track suggestion.suggestionId) {
+      @for (suggestion of visibleSuggestions(); track suggestion.suggestionId) {
         <li>
-          <a class="card" [routerLink]="['/suggestions', suggestion.suggestionId]">
-            <p class="card__meta">
-              #{{ suggestion.suggestionId }} &middot;
-              {{ suggestion.datetime | date: 'dd.MM.yyyy. HH:mm' }}
-            </p>
-            <h3 class="card__title">{{ suggestion.title }}</h3>
+          <a class="card suggestion-card" [routerLink]="['/suggestions', suggestion.suggestionId]">
+            <div class="suggestion-card__main">
+              <p class="card__meta">
+                #{{ suggestion.suggestionId }} &middot;
+                {{ suggestion.datetime | date: 'dd.MM.yyyy. HH:mm' }}
+              </p>
+              <h3 class="card__title">{{ suggestion.title }}</h3>
+            </div>
+            <div class="count-pills">
+              <span class="count-pill count-pill--done" title="Popravljeno">
+                &#10003; {{ suggestion.doneCount }}
+              </span>
+              <span class="count-pill count-pill--not-done" title="Nije popravljeno">
+                &#10007; {{ suggestion.notDoneCount }}
+              </span>
+              <span class="count-pill count-pill--undetermined" title="Nije moguće odrediti">
+                ? {{ suggestion.undeterminedCount }}
+              </span>
+            </div>
           </a>
         </li>
       }

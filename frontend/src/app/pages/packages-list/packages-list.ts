@@ -8,9 +8,10 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import { Package } from '../../models/package.model';
 import { PackageService } from '../../services/package.service';
+import { SuggestionService } from '../../services/suggestion.service';
 
 type SearchTarget = '' | 'title' | 'publisher';
 
@@ -29,6 +30,7 @@ interface PackagesState {
 })
 export class PackagesListComponent {
   private readonly packageService = inject(PackageService);
+  private readonly suggestionService = inject(SuggestionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -40,6 +42,7 @@ export class PackagesListComponent {
 
   protected readonly searchTerm = signal('');
   protected readonly searchTarget = signal<SearchTarget>('');
+  protected readonly suggestionCounts = signal<Map<string, number>>(new Map());
   protected readonly currentPage = signal(1);
   protected readonly totalPages = signal(1);
   protected readonly hasSearch = computed(() => this.appliedState().q.length > 0);
@@ -48,7 +51,6 @@ export class PackagesListComponent {
 
   private readonly appliedState = signal<PackagesState>({ q: '', target: '', page: 1 });
   private loadToken = 0;
-  private readonly searchInput$ = new Subject<string>();
 
   constructor() {
     const params = this.route.snapshot.queryParams;
@@ -63,25 +65,25 @@ export class PackagesListComponent {
     this.currentPage.set(initial.page);
     this.appliedState.set(initial);
 
-    this.searchInput$
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((term) => {
-        this.applyState({ q: term.trim(), target: this.searchTarget(), page: 1 });
-      });
-
     this.loadState(initial);
   }
 
   protected onSearchInput(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    this.searchTerm.set(value);
-    this.searchInput$.next(value);
+    this.searchTerm.set((event.target as HTMLInputElement).value);
   }
 
-  protected onSearchTargetChange(event: Event): void {
-    const target = (event.target as HTMLSelectElement).value as SearchTarget;
+  protected onSearchTargetPill(target: SearchTarget): void {
     this.searchTarget.set(target);
-    this.applyState({ q: this.appliedState().q || this.searchTerm().trim(), target, page: 1 });
+  }
+
+  protected onSearchSubmit(event: Event): void {
+    event.preventDefault();
+    this.applyState({ q: this.searchTerm().trim(), target: this.searchTarget(), page: 1 });
+  }
+
+  protected suggestionCountLabel(count: number): string {
+    const singular = count % 10 === 1 && count % 100 !== 11;
+    return `${count} ${singular ? 'prijedlog' : 'prijedloga'}`;
   }
 
   private applyState(next: PackagesState): void {
@@ -126,6 +128,7 @@ export class PackagesListComponent {
         this.totalPages.set(Math.max(1, result.totalPages));
         this.loading.set(false);
         this.fetching.set(false);
+        this.loadSuggestionCounts(result.packages, token);
       },
       error: () => {
         if (token !== this.loadToken) {
@@ -136,6 +139,32 @@ export class PackagesListComponent {
         this.fetching.set(false);
       },
     });
+  }
+
+  private loadSuggestionCounts(packages: Package[], token: number): void {
+    this.suggestionCounts.set(new Map());
+    if (packages.length === 0) {
+      return;
+    }
+    forkJoin(
+      packages.map((pkg) =>
+        this.suggestionService.getByPackageId(pkg.packageId).pipe(
+          map((suggestions) => [pkg.packageId, suggestions.length] as const),
+          catchError(() => of([pkg.packageId, null] as const)),
+        ),
+      ),
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((entries) => {
+        if (token !== this.loadToken) {
+          return;
+        }
+        this.suggestionCounts.set(
+          new Map(
+            entries.filter((entry) => entry[1] !== null) as [string, number][],
+          ),
+        );
+      });
   }
 
   protected retry(): void {
