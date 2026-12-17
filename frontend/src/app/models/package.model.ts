@@ -4,4 +4,10 @@ export interface Package {
   title: string;
   description: string;
   url: string;
+  publisher: string | null;
+}
+
+export interface PagedPackages {
+  packages: Package[];
+  totalPages: number;
 }

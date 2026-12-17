@@ -3,6 +3,18 @@ export interface RawPackage {
   title: string;
   description: string;
   url: string;
+  publisher?: string | null;
+}
+
+export interface RawPagedResult<T> {
+  packages: T[];
+  totalPages: number;
+}
+
+export interface RawAnalysisWithReviews {
+  analysis: RawAnalysis;
+  analysisNumber: number;
+  reviews: RawReview[];
 }
 
 export interface RawSuggestion {
@@ -30,4 +42,5 @@ export interface RawReview {
   status: number;
   issueId: number;
   analysisId: number;
+  explanation?: string;
 }

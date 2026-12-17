@@ -3,6 +3,31 @@
     <h2>Paketi</h2>
   </header>
 
+  <form class="search" (submit)="$event.preventDefault()">
+    <label class="search__field">
+      Pretraga
+      <input
+        type="search"
+        [value]="searchTerm()"
+        (input)="onSearchInput($event)"
+        placeholder="Pretraži pakete…"
+        aria-label="Pretraga paketa"
+      />
+    </label>
+    <label class="search__field">
+      Cilj pretrage
+      <select
+        [value]="searchTarget()"
+        (change)="onSearchTargetChange($event)"
+        aria-label="Cilj pretrage"
+      >
+        <option value="">Sve</option>
+        <option value="title">Naslov</option>
+        <option value="publisher">Izdavač</option>
+      </select>
+    </label>
+  </form>
+
   @if (loading()) {
     <p class="state-message" role="status">Učitavanje paketa…</p>
   } @else if (error()) {
@@ -11,15 +36,22 @@
       <button type="button" class="btn" (click)="retry()">Pokušaj ponovno</button>
     </div>
   } @else if (packages()!.length === 0) {
-    <p class="state-message">Nema dostupnih paketa.</p>
+    @if (hasSearch()) {
+      <p class="state-message">Nema paketa koji odgovaraju pretrazi.</p>
+    } @else {
+      <p class="state-message">Nema dostupnih paketa.</p>
+    }
   } @else {
     <ul class="card-list">
-      @for (pkg of pagedPackages(); track pkg.packageId) {
+      @for (pkg of packages(); track pkg.packageId) {
         <li>
           <a class="card" [routerLink]="['/packages', pkg.packageId, 'suggestions']">
             <p class="card__meta">{{ pkg.packageId }}</p>
             <h3 class="card__title">{{ pkg.title }}</h3>
             <p class="card__description">{{ pkg.description }}</p>
+            @if (pkg.publisher) {
+              <p class="card__meta">{{ pkg.publisher }}</p>
+            }
           </a>
         </li>
       }
@@ -30,7 +62,7 @@
         <button
           type="button"
           class="btn btn--icon"
-          [disabled]="!hasPrevPage()"
+          [disabled]="!hasPrevPage() || fetching()"
           (click)="goToPrevPage()"
           aria-label="Prethodna stranica"
         >
@@ -40,7 +72,7 @@
         <button
           type="button"
           class="btn btn--icon"
-          [disabled]="!hasNextPage()"
+          [disabled]="!hasNextPage() || fetching()"
           (click)="goToNextPage()"
           aria-label="Sljedeća stranica"
         >

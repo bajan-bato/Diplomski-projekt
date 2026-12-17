@@ -21,6 +21,9 @@
   } @else {
     <header class="package-heading">
       <h2 class="package-heading__title">{{ pkg()?.title }}</h2>
+      @if (pkg()?.publisher) {
+        <p class="package-heading__publisher">Izdavač: {{ pkg()!.publisher }}</p>
+      }
       @if (pkg()?.url) {
         <a
           class="package-heading__url"
@@ -35,6 +38,9 @@
 
     <section class="panel">
       <h3>{{ suggestion()?.title }}</h3>
+      <p class="suggestion-meta">
+        {{ suggestion()?.datetime | date: 'dd.MM.yyyy. HH:mm' }}
+      </p>
       <p class="suggestion-text">{{ suggestion()?.text }}</p>
     </section>
 
@@ -43,17 +49,17 @@
         <button
           type="button"
           class="btn btn--icon"
-          [disabled]="!hasPrev()"
+          [disabled]="!hasPrev() || analysisLoading()"
           (click)="navigate('prev')"
           aria-label="Prethodna analiza"
         >
           &larr;
         </button>
-        <span class="analysis-strip__label">Analiza #{{ currentAnalysisOrder() }}</span>
+        <span class="analysis-strip__label">Analiza #{{ analysisNumber() }}</span>
         <button
           type="button"
           class="btn btn--icon"
-          [disabled]="!hasNext()"
+          [disabled]="!hasNext() || analysisLoading()"
           (click)="navigate('next')"
           aria-label="Sljedeća analiza"
         >
@@ -62,7 +68,21 @@
       } @else if (noAnalyses()) {
         <span class="analysis-strip__label">Nema dostupnih analiza</span>
       }
+      <label class="analysis-strip__date">
+        Datum analize
+        <input
+          type="date"
+          [value]="selectedDate()"
+          (change)="onDateChange($event)"
+          [disabled]="analysisLoading()"
+          aria-label="Datum analize"
+        />
+      </label>
     </div>
+
+    @if (analysisError()) {
+      <p class="state-message state-message--error" role="alert">{{ analysisError() }}</p>
+    }
 
     <section class="panel">
       <h3>Natuknice</h3>

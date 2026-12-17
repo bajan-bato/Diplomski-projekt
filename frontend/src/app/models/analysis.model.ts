@@ -1,3 +1,5 @@
+import { Review } from './review.model';
+
 /** Application-facing model for an ANALYSIS row. Field names mirror the database/API contract exactly. */
 export interface Analysis {
   analysisId: number;
@@ -7,4 +9,10 @@ export interface Analysis {
   idPrev: number | null;
   /** Next analysis in the sequence, or null if this is the last one. */
   idNext: number | null;
+}
+
+export interface AnalysisWithReviews {
+  analysis: Analysis;
+  analysisNumber: number;
+  reviews: Review[];
 }

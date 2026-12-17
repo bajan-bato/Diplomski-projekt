@@ -1,8 +1,9 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { vi } from 'vitest';
 import { SuggestionDetailComponent } from './suggestion-detail';
 import { environment } from '../../../environments/environment';
 
@@ -10,15 +11,19 @@ describe('SuggestionDetailComponent', () => {
   let httpMock: HttpTestingController;
   const base = environment.apiBaseUrl;
 
-  function createComponent() {
+  function createComponent(queryParams: Record<string, string> = {}) {
     TestBed.configureTestingModule({
       imports: [SuggestionDetailComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: of(convertToParamMap({ suggestionId: '10' })) },
+          useValue: {
+            paramMap: of(convertToParamMap({ suggestionId: '10' })),
+            snapshot: { queryParams },
+          },
         },
       ],
     });
@@ -28,26 +33,21 @@ describe('SuggestionDetailComponent', () => {
     return fixture;
   }
 
-  function flushReview(issueId: number, analysisId: number, body: unknown[]) {
-    httpMock
-      .expectOne(
-        (req) =>
-          req.url === `${base}/review` &&
-          req.params.get('issueId') === String(issueId) &&
-          req.params.get('analysisId') === String(analysisId),
-      )
-      .flush(body);
-  }
-
-  function flushInitialLoad() {
+  function flushSuggestion() {
     httpMock.expectOne(`${base}/suggestion/10`).flush({
       suggestionId: 10,
       text: 'Tekst prijedloga',
       title: 'Naslov prijedloga',
-      datetime: '2024-01-01T00:00:00',
+      datetime: '2024-01-15T10:30:00',
       packageId: 'pkg-a',
+      url: 'https://example.com/prijedlog',
+      doneCount: 0,
+      notDoneCount: 0,
+      undeterminedCount: 0,
     });
+  }
 
+  function flushPackageAndIssues() {
     httpMock
       .expectOne((req) => req.url === `${base}/package/pkg-a`)
       .flush({
@@ -55,24 +55,62 @@ describe('SuggestionDetailComponent', () => {
         title: 'Paket A',
         description: 'Opis',
         url: 'https://example.com',
+        publisher: 'Izdavač A',
       });
-
     httpMock
       .expectOne((req) => req.url === `${base}/issue` && req.params.get('suggestionId') === '10')
       .flush([
         { issueId: 1, text: 'Issue A', suggestionId: 10 },
         { issueId: 2, text: 'Issue B', suggestionId: 10 },
       ]);
+  }
 
-    httpMock.expectOne(`${base}/analysis`).flush([
-      { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
-      { analysisId: 300, datetime: '2024-03-01T00:00:00', idPrev: 100, idNext: null },
-    ]);
+  function bySuggestionRequest(analysisId: number | null) {
+    return httpMock.expectOne(
+      (req) =>
+        req.url === `${base}/analysis/by-suggestion` &&
+        req.params.get('suggestionId') === '10' &&
+        req.params.get('analysisId') === (analysisId === null ? null : String(analysisId)),
+    );
+  }
 
-    flushReview(1, 100, [{ status: 0, issueId: 1, analysisId: 100 }]);
-    flushReview(2, 100, [{ status: 2, issueId: 2, analysisId: 100 }]);
-    flushReview(1, 300, [{ status: 1, issueId: 1, analysisId: 300 }]);
-    flushReview(2, 300, []);
+  function flushLatestAnalysis() {
+    bySuggestionRequest(null).flush({
+      analysis: { analysisId: 300, datetime: '2024-03-01T00:00:00', idPrev: 100, idNext: null },
+      analysisNumber: 4,
+      reviews: [{ status: 1, issueId: 1, analysisId: 300, explanation: null }],
+    });
+  }
+
+  function flushInitialLoad() {
+    flushSuggestion();
+    flushPackageAndIssues();
+    flushLatestAnalysis();
+  }
+
+  function byDateRequest(date: string) {
+    return httpMock.expectOne(
+      (req) =>
+        req.url === `${base}/analysis/by-date` &&
+        req.params.get('suggestionId') === '10' &&
+        req.params.get('date') === date,
+    );
+  }
+
+  function dateInput(fixture: { nativeElement: unknown }): HTMLInputElement {
+    return (fixture.nativeElement as HTMLElement).querySelector(
+      'input[type="date"]',
+    ) as HTMLInputElement;
+  }
+
+  function pickDate(input: HTMLInputElement, value: string) {
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+  }
+
+  function arrowButton(fixture: { nativeElement: unknown }, label: string): HTMLButtonElement {
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('button[aria-label]');
+    return Array.from(buttons).find((b) => b.getAttribute('aria-label') === label) as HTMLButtonElement;
   }
 
   afterEach(() => httpMock.verify());
@@ -88,12 +126,22 @@ describe('SuggestionDetailComponent', () => {
     expect(text).toContain('Issue B');
   });
 
-  it('selects the most recent analysis by datetime as the initial selection', () => {
+  it('shows the package publisher and the suggestion date', () => {
     const fixture = createComponent();
     flushInitialLoad();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #2');
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Izdavač A');
+    expect(text).toContain('15.01.2024. 10:30');
+  });
+
+  it('shows the backend-provided analysis number for the latest analysis', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #4');
   });
 
   it('shows the correct status for the selected analysis and the fallback for a missing review', () => {
@@ -104,6 +152,9 @@ describe('SuggestionDetailComponent', () => {
     const component = fixture.componentInstance;
     expect(component['reviewStatusFor'](1)).toBe(1);
     expect(component['reviewStatusFor'](2)).toBeNull();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('popravljeno');
+    expect(text).toContain('status nije dostupan');
   });
 
   it('disables the next arrow and enables prev when idNext is null', () => {
@@ -111,119 +162,165 @@ describe('SuggestionDetailComponent', () => {
     flushInitialLoad();
     fixture.detectChanges();
 
-    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('button[aria-label]');
-    const prev = Array.from(buttons).find(
-      (b) => b.getAttribute('aria-label') === 'Prethodna analiza',
-    )!;
-    const next = Array.from(buttons).find(
-      (b) => b.getAttribute('aria-label') === 'Sljedeća analiza',
-    )!;
-
-    expect((prev as HTMLButtonElement).disabled).toBe(false);
-    expect((next as HTMLButtonElement).disabled).toBe(true);
+    expect(arrowButton(fixture, 'Prethodna analiza').disabled).toBe(false);
+    expect(arrowButton(fixture, 'Sljedeća analiza').disabled).toBe(true);
   });
 
-  it('navigates to the previous analysis locally, without any extra HTTP requests', () => {
+  it('loads the previous analysis via idPrev using by-suggestion', () => {
     const fixture = createComponent();
     flushInitialLoad();
     fixture.detectChanges();
 
-    const prevButton = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('button[aria-label]'),
-    ).find((b) => b.getAttribute('aria-label') === 'Prethodna analiza') as HTMLButtonElement;
-
-    prevButton.click();
+    arrowButton(fixture, 'Prethodna analiza').click();
+    bySuggestionRequest(100).flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [
+        { status: 0, issueId: 1, analysisId: 100, explanation: null },
+        { status: 2, issueId: 2, analysisId: 100, explanation: null },
+      ],
+    });
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Analiza #1');
     expect(text).toContain('nije popravljeno');
     expect(text).toContain('nije moguće odrediti');
-
-    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('button[aria-label]');
-    const prev = Array.from(buttons).find(
-      (b) => b.getAttribute('aria-label') === 'Prethodna analiza',
-    )!;
-    const next = Array.from(buttons).find(
-      (b) => b.getAttribute('aria-label') === 'Sljedeća analiza',
-    )!;
-    expect((prev as HTMLButtonElement).disabled).toBe(true);
-    expect((next as HTMLButtonElement).disabled).toBe(false);
+    expect(arrowButton(fixture, 'Prethodna analiza').disabled).toBe(true);
+    expect(arrowButton(fixture, 'Sljedeća analiza').disabled).toBe(false);
   });
 
-  it("excludes an analysis that has no review for any of this suggestion's issues", () => {
+  it('disables the arrow and keeps the current analysis when the neighbour analysis is not relevant (404)', () => {
     const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
 
-    httpMock.expectOne(`${base}/suggestion/10`).flush({
-      suggestionId: 10,
-      text: 'Tekst prijedloga',
-      title: 'Naslov prijedloga',
-      datetime: '2024-01-01T00:00:00',
-      packageId: 'pkg-a',
-    });
-    httpMock
-      .expectOne((req) => req.url === `${base}/package/pkg-a`)
-      .flush({
-        packageId: 'pkg-a',
-        title: 'Paket A',
-        description: 'Opis',
-        url: 'https://example.com',
-      });
-    httpMock
-      .expectOne((req) => req.url === `${base}/issue` && req.params.get('suggestionId') === '10')
-      .flush([{ issueId: 1, text: 'Issue A', suggestionId: 10 }]);
-    httpMock.expectOne(`${base}/analysis`).flush([
-      { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 200 },
-      { analysisId: 200, datetime: '2024-02-01T00:00:00', idPrev: 100, idNext: null },
-    ]);
-
-    flushReview(1, 100, [{ status: 1, issueId: 1, analysisId: 100 }]);
-    flushReview(1, 200, []);
-
+    arrowButton(fixture, 'Prethodna analiza').click();
+    bySuggestionRequest(100).flush('not found', { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Analiza #1');
-    expect(text).not.toContain('Analiza #2');
-
-    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('button[aria-label]');
-    const prev = Array.from(buttons).find(
-      (b) => b.getAttribute('aria-label') === 'Prethodna analiza',
-    )!;
-    const next = Array.from(buttons).find(
-      (b) => b.getAttribute('aria-label') === 'Sljedeća analiza',
-    )!;
-    expect((prev as HTMLButtonElement).disabled).toBe(true);
-    expect((next as HTMLButtonElement).disabled).toBe(true);
+    expect(text).toContain('Analiza #4');
+    expect(text).toContain('popravljeno');
+    expect(arrowButton(fixture, 'Prethodna analiza').disabled).toBe(true);
   });
 
-  it('handles there being no analyses at all', () => {
+  it('handles there being no analyses for this suggestion (initial 404)', () => {
     const fixture = createComponent();
-
-    httpMock.expectOne(`${base}/suggestion/10`).flush({
-      suggestionId: 10,
-      text: 'Tekst prijedloga',
-      title: 'Naslov prijedloga',
-      datetime: '2024-01-01T00:00:00',
-      packageId: 'pkg-a',
-    });
-    httpMock
-      .expectOne((req) => req.url === `${base}/package/pkg-a`)
-      .flush({
-        packageId: 'pkg-a',
-        title: 'Paket A',
-        description: 'Opis',
-        url: 'https://example.com',
-      });
-    httpMock
-      .expectOne((req) => req.url === `${base}/issue` && req.params.get('suggestionId') === '10')
-      .flush([{ issueId: 1, text: 'Issue A', suggestionId: 10 }]);
-    httpMock.expectOne(`${base}/analysis`).flush([]);
-
+    flushSuggestion();
+    flushPackageAndIssues();
+    bySuggestionRequest(null).flush('not found', { status: 404, statusText: 'Not Found' });
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Nema dostupnih analiza');
+    expect(text).toContain('Issue A');
     expect(text).toContain('status nije dostupan');
+  });
+
+  it('loads the analysis for the ?date= URL param via by-date on refresh', () => {
+    const fixture = createComponent({ date: '2024-02-15' });
+    flushSuggestion();
+    flushPackageAndIssues();
+    byDateRequest('2024-02-15').flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
+    });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #1');
+    expect(dateInput(fixture).value).toBe('2024-02-15');
+  });
+
+  it('loads by-date immediately when a date is picked and syncs ?date=', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    pickDate(dateInput(fixture), '2024-01-20');
+    expect(navigateSpy).toHaveBeenCalledWith(['/suggestions', 10], {
+      queryParams: { date: '2024-01-20' },
+      replaceUrl: true,
+    });
+    byDateRequest('2024-01-20').flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [
+        { status: 0, issueId: 1, analysisId: 100, explanation: null },
+        { status: 2, issueId: 2, analysisId: 100, explanation: null },
+      ],
+    });
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Analiza #1');
+    expect(text).toContain('nije popravljeno');
+    expect(dateInput(fixture).value).toBe('2024-01-20');
+  });
+
+  it('keeps the current analysis when by-date returns 404', () => {
+    const fixture = createComponent();
+    flushInitialLoad();
+    fixture.detectChanges();
+
+    pickDate(dateInput(fixture), '2023-01-01');
+    byDateRequest('2023-01-01').flush('not found', { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Analiza #4');
+    expect(arrowButton(fixture, 'Prethodna analiza').disabled).toBe(false);
+  });
+
+  it('removes ?date= and clears the calendar when navigating with arrows', () => {
+    const fixture = createComponent({ date: '2024-02-15' });
+    flushSuggestion();
+    flushPackageAndIssues();
+    byDateRequest('2024-02-15').flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
+    });
+    fixture.detectChanges();
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    arrowButton(fixture, 'Sljedeća analiza').click();
+    expect(navigateSpy).toHaveBeenCalledWith(['/suggestions', 10], {
+      queryParams: { date: null },
+      replaceUrl: true,
+    });
+    bySuggestionRequest(300).flush({
+      analysis: { analysisId: 300, datetime: '2024-03-01T00:00:00', idPrev: 100, idNext: null },
+      analysisNumber: 4,
+      reviews: [{ status: 1, issueId: 1, analysisId: 300, explanation: null }],
+    });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #4');
+    expect(dateInput(fixture).value).toBe('');
+  });
+
+  it('reloads the latest analysis when the picked date is cleared', () => {
+    const fixture = createComponent({ date: '2024-02-15' });
+    flushSuggestion();
+    flushPackageAndIssues();
+    byDateRequest('2024-02-15').flush({
+      analysis: { analysisId: 100, datetime: '2024-01-01T00:00:00', idPrev: null, idNext: 300 },
+      analysisNumber: 1,
+      reviews: [{ status: 0, issueId: 1, analysisId: 100, explanation: null }],
+    });
+    fixture.detectChanges();
+
+    pickDate(dateInput(fixture), '');
+    flushLatestAnalysis();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Analiza #4');
   });
 });

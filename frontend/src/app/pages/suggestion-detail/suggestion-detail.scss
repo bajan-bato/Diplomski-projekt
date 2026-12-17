@@ -26,6 +26,17 @@
   }
 }
 
+.package-heading__publisher {
+  margin: 0.25rem 0;
+  color: var(--color-muted);
+}
+
+.suggestion-meta {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
 .suggestion-text {
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -33,6 +44,7 @@
 
 .analysis-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   padding: 0.6rem 1rem;
@@ -43,6 +55,15 @@
 }
 
 .analysis-strip__label {
+  font-weight: 600;
+}
+
+.analysis-strip__date {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
   font-weight: 600;
 }
 
