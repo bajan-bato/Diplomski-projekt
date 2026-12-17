@@ -36,5 +36,6 @@ __screenshots__/
 Thumbs.db
 
 /wireframes
+/frontend/wireframes_statistika
 
 .env

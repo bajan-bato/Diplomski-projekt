@@ -31,7 +31,11 @@
       </label>
       <label class="sort-field">
         Sortiraj:
-        <select [value]="sortDirection()" (change)="onSortChange($event)" aria-label="Sortiraj prijedloge">
+        <select
+          [value]="sortDirection()"
+          (change)="onSortChange($event)"
+          aria-label="Sortiraj prijedloge"
+        >
           <option value="newest">najnoviji</option>
           <option value="oldest">najstariji</option>
         </select>
@@ -63,7 +67,6 @@
           <a class="card suggestion-card" [routerLink]="['/suggestions', suggestion.suggestionId]">
             <div class="suggestion-card__main">
               <p class="card__meta">
-                #{{ suggestion.suggestionId }} &middot;
                 {{ suggestion.datetime | date: 'dd.MM.yyyy. HH:mm' }}
               </p>
               <h3 class="card__title">{{ suggestion.title }}</h3>
