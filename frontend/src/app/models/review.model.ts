@@ -10,6 +10,7 @@ export interface Review {
   status: ReviewStatus;
   issueId: number;
   analysisId: number;
+  explanation: string;
 }
 
 /** Exact Croatian labels required by the spec for each REVIEW.status value. */

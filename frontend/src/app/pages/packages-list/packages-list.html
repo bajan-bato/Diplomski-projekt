@@ -1,7 +1,50 @@
 <section class="page">
   <header class="page__header">
-    <h2>Paketi</h2>
+    <h1>Paketi</h1>
   </header>
+
+  <form class="search" (submit)="onSearchSubmit($event)">
+    <label class="search__field">
+      Pretraga
+      <input
+        type="search"
+        [value]="searchTerm()"
+        (input)="onSearchInput($event)"
+        placeholder="Pretraži pakete…"
+        aria-label="Pretraga paketa"
+      />
+    </label>
+    <div class="search__targets" role="group" aria-label="Cilj pretrage">
+      <button
+        type="button"
+        class="search-pill"
+        [class.search-pill--selected]="searchTarget() === ''"
+        [attr.aria-pressed]="searchTarget() === ''"
+        (click)="onSearchTargetPill('')"
+      >
+        Sve
+      </button>
+      <button
+        type="button"
+        class="search-pill"
+        [class.search-pill--selected]="searchTarget() === 'title'"
+        [attr.aria-pressed]="searchTarget() === 'title'"
+        (click)="onSearchTargetPill('title')"
+      >
+        Naslov
+      </button>
+      <button
+        type="button"
+        class="search-pill"
+        [class.search-pill--selected]="searchTarget() === 'publisher'"
+        [attr.aria-pressed]="searchTarget() === 'publisher'"
+        (click)="onSearchTargetPill('publisher')"
+      >
+        Izdavač
+      </button>
+    </div>
+    <button type="submit" class="btn btn--primary" (click)="onSearchSubmit($event)">Traži</button>
+  </form>
 
   @if (loading()) {
     <p class="state-message" role="status">Učitavanje paketa…</p>
@@ -11,15 +54,23 @@
       <button type="button" class="btn" (click)="retry()">Pokušaj ponovno</button>
     </div>
   } @else if (packages()!.length === 0) {
-    <p class="state-message">Nema dostupnih paketa.</p>
+    @if (hasSearch()) {
+      <p class="state-message">Nema paketa koji odgovaraju pretrazi.</p>
+    } @else {
+      <p class="state-message">Nema dostupnih paketa.</p>
+    }
   } @else {
     <ul class="card-list">
-      @for (pkg of pagedPackages(); track pkg.packageId) {
+      @for (pkg of packages(); track pkg.packageId) {
         <li>
           <a class="card" [routerLink]="['/packages', pkg.packageId, 'suggestions']">
-            <p class="card__meta">{{ pkg.packageId }}</p>
+            <p class="card__meta">{{ pkg.publisher ?? pkg.packageId }}</p>
             <h3 class="card__title">{{ pkg.title }}</h3>
             <p class="card__description">{{ pkg.description }}</p>
+            @let count = suggestionCounts().get(pkg.packageId);
+            @if (count !== undefined) {
+              <span class="count-chip">{{ suggestionCountLabel(count) }}</span>
+            }
           </a>
         </li>
       }
@@ -30,7 +81,7 @@
         <button
           type="button"
           class="btn btn--icon"
-          [disabled]="!hasPrevPage()"
+          [disabled]="!hasPrevPage() || fetching()"
           (click)="goToPrevPage()"
           aria-label="Prethodna stranica"
         >
@@ -40,7 +91,7 @@
         <button
           type="button"
           class="btn btn--icon"
-          [disabled]="!hasNextPage()"
+          [disabled]="!hasNextPage() || fetching()"
           (click)="goToNextPage()"
           aria-label="Sljedeća stranica"
         >

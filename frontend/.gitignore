@@ -35,4 +35,7 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
+/wireframes
+/frontend/wireframes_statistika
+
 .env

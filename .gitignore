@@ -14,3 +14,6 @@ __pycache__/
 # Cache i izlazi AI pipelinea
 pipeline/cache/
 pipeline/output/
+
+/frontend/wireframes
+/frontend/wireframes_statistika
